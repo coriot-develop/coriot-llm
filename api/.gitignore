@@ -1,0 +1,15 @@
+# Secretos: nunca en el repositorio
+.env
+.env.*
+secrets/
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Registros
+*.log
