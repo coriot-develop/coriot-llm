@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 import os
 import time
 import uuid
@@ -20,8 +21,49 @@ TIMEOUT_S = float(os.getenv("TIMEOUT_S", "300"))
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
 bloqueo_carga = asyncio.Lock()
+LMSTUDIO_IDLE_S = int(os.getenv("LMSTUDIO_IDLE_S", "300"))
+ultimo_uso_lmstudio = {}
+en_curso_lmstudio = 0
 
-app = FastAPI(title="Coriot_IA API", version="0.2.0")
+
+async def vigilante_lmstudio():
+    """Descarga de LM Studio los modelos sin uso durante LMSTUDIO_IDLE_S segundos."""
+    while True:
+        await asyncio.sleep(30)
+        try:
+            async with httpx.AsyncClient() as client:
+                async with bloqueo_carga:
+                    if en_curso_lmstudio > 0:
+                        continue
+                    modelos = await modelos_lmstudio(client)
+                    ahora = time.monotonic()
+                    for m in modelos or []:
+                        instancias = m.get("loaded_instances") or []
+                        if not instancias:
+                            ultimo_uso_lmstudio.pop(m["key"], None)
+                            continue
+                        ultimo = ultimo_uso_lmstudio.setdefault(m["key"], ahora)
+                        if ahora - ultimo > LMSTUDIO_IDLE_S:
+                            for i in instancias:
+                                await client.post(
+                                    f"{LMSTUDIO_URL}/api/v1/models/unload",
+                                    json={"instance_id": i["id"]},
+                                    timeout=30,
+                                )
+                            ultimo_uso_lmstudio.pop(m["key"], None)
+                            log.info("lmstudio modelo=%s descargado tras %ss sin uso", m["key"], LMSTUDIO_IDLE_S)
+        except Exception as e:
+            log.warning("vigilante_lmstudio: %s", e)
+
+
+@asynccontextmanager
+async def ciclo_de_vida(app):
+    tarea = asyncio.create_task(vigilante_lmstudio())
+    yield
+    tarea.cancel()
+
+
+app = FastAPI(title="Coriot_IA API", version="0.2.1", lifespan=ciclo_de_vida)
 
 
 class Mensaje(BaseModel):
@@ -115,6 +157,16 @@ async def consultar_ollama(client, p):
 
 
 async def consultar_lmstudio(client, p):
+    global en_curso_lmstudio
+    en_curso_lmstudio += 1
+    try:
+        return await _consultar_lmstudio(client, p)
+    finally:
+        en_curso_lmstudio -= 1
+        ultimo_uso_lmstudio[p.model] = time.monotonic()
+
+
+async def _consultar_lmstudio(client, p):
     await asegurar_cargado_lmstudio(client, p.model)
     cuerpo = {
         "model": p.model,
