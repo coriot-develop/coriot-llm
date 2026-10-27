@@ -12,14 +12,16 @@ from pydantic import BaseModel, Field
 from app.auth import usuario_actual
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
+LMSTUDIO_URL = os.getenv("LMSTUDIO_URL", "http://127.0.0.1:1234")
 NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 MAX_CONCURRENTES = int(os.getenv("MAX_CONCURRENTES", "2"))
 TIMEOUT_S = float(os.getenv("TIMEOUT_S", "300"))
 
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
+bloqueo_carga = asyncio.Lock()
 
-app = FastAPI(title="Coriot_IA API", version="0.1.0")
+app = FastAPI(title="Coriot_IA API", version="0.2.0")
 
 
 class Mensaje(BaseModel):
@@ -37,75 +39,161 @@ class PeticionChat(BaseModel):
     think: bool = False
 
 
+async def ping(client, url):
+    try:
+        r = await client.get(url, timeout=3)
+        return "ok" if r.status_code == 200 else "caido"
+    except httpx.HTTPError:
+        return "caido"
+
+
+async def modelos_ollama(client):
+    """Lista de nombres de modelos, o None si el motor no responde."""
+    try:
+        r = await client.get(f"{OLLAMA_URL}/api/tags", timeout=5)
+        r.raise_for_status()
+        return [m["name"] for m in r.json().get("models", [])]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+
+
+async def modelos_lmstudio(client):
+    """Lista de modelos de chat (diccionarios), o None si el motor no responde."""
+    try:
+        r = await client.get(f"{LMSTUDIO_URL}/api/v1/models", timeout=5)
+        r.raise_for_status()
+        return [m for m in r.json().get("models", []) if m.get("type") == "llm"]
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
+async def asegurar_cargado_lmstudio(client, clave):
+    """Deja el modelo cargado en LM Studio con NUM_CTX de contexto."""
+    async with bloqueo_carga:
+        modelos = await modelos_lmstudio(client)
+        modelo = next((m for m in (modelos or []) if m["key"] == clave), None)
+        if modelo is None:
+            raise HTTPException(404, f"El modelo '{clave}' no está disponible")
+        cargadas = modelo.get("loaded_instances") or []
+        if any(i.get("config", {}).get("context_length", 0) >= NUM_CTX for i in cargadas):
+            return
+        for i in cargadas:
+            await client.post(f"{LMSTUDIO_URL}/api/v1/models/unload", json={"instance_id": i["id"]}, timeout=30)
+        r = await client.post(
+            f"{LMSTUDIO_URL}/api/v1/models/load",
+            json={"model": clave, "context_length": NUM_CTX},
+            timeout=TIMEOUT_S,
+        )
+        if r.status_code != 200:
+            log.warning("lmstudio no pudo cargar %s (estado %s)", clave, r.status_code)
+            raise HTTPException(503, "LM Studio no pudo cargar el modelo (¿falta memoria de GPU?)")
+
+
+async def consultar_ollama(client, p):
+    opciones = {"num_ctx": NUM_CTX}
+    if p.temperature is not None:
+        opciones["temperature"] = p.temperature
+    if p.top_p is not None:
+        opciones["top_p"] = p.top_p
+    if p.max_tokens is not None:
+        opciones["num_predict"] = p.max_tokens
+    cuerpo = {
+        "model": p.model,
+        "messages": [m.model_dump() for m in p.messages],
+        "stream": False,
+        "think": p.think,
+        "options": opciones,
+    }
+    r = await client.post(f"{OLLAMA_URL}/api/chat", json=cuerpo)
+    if r.status_code == 404:
+        raise HTTPException(404, f"El modelo '{p.model}' no está disponible")
+    if r.status_code != 200:
+        raise HTTPException(502, "El motor Ollama devolvió un error")
+    d = r.json()
+    fin = "length" if d.get("done_reason") == "length" else "stop"
+    return d.get("message", {}).get("content", ""), d.get("prompt_eval_count", 0), d.get("eval_count", 0), fin
+
+
+async def consultar_lmstudio(client, p):
+    await asegurar_cargado_lmstudio(client, p.model)
+    cuerpo = {
+        "model": p.model,
+        "messages": [m.model_dump() for m in p.messages],
+        "stream": False,
+    }
+    if not p.think:
+        cuerpo["reasoning_effort"] = "none"
+    if p.temperature is not None:
+        cuerpo["temperature"] = p.temperature
+    if p.top_p is not None:
+        cuerpo["top_p"] = p.top_p
+    if p.max_tokens is not None:
+        cuerpo["max_tokens"] = p.max_tokens
+    r = await client.post(f"{LMSTUDIO_URL}/v1/chat/completions", json=cuerpo)
+    if r.status_code != 200:
+        raise HTTPException(502, "El motor LM Studio devolvió un error")
+    d = r.json()
+    eleccion = d["choices"][0]
+    uso = d.get("usage", {})
+    return (
+        eleccion["message"].get("content") or "",
+        uso.get("prompt_tokens", 0),
+        uso.get("completion_tokens", 0),
+        "length" if eleccion.get("finish_reason") == "length" else "stop",
+    )
+
+
 @app.get("/health")
 async def health():
-    estado = {"api": "ok", "ollama": "caido"}
-    try:
-        async with httpx.AsyncClient(timeout=3) as client:
-            r = await client.get(OLLAMA_URL)
-            if r.status_code == 200:
-                estado["ollama"] = "ok"
-    except httpx.HTTPError:
-        pass
-    return estado
+    async with httpx.AsyncClient() as client:
+        ollama, lmstudio = await asyncio.gather(
+            ping(client, OLLAMA_URL), ping(client, f"{LMSTUDIO_URL}/api/v1/models")
+        )
+    return {"api": "ok", "ollama": ollama, "lmstudio": lmstudio}
 
 
 @app.get("/v1/models")
 async def listar_modelos(usuario: str = Depends(usuario_actual)):
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            r = await client.get(f"{OLLAMA_URL}/api/tags")
-            r.raise_for_status()
-    except httpx.HTTPError:
-        raise HTTPException(502, "El motor Ollama no responde")
-    modelos = [
-        {"id": m["name"], "object": "model", "owned_by": "ollama"}
-        for m in r.json().get("models", [])
-    ]
-    return {"object": "list", "data": modelos}
+    async with httpx.AsyncClient() as client:
+        ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
+    if ollama is None and lmstudio is None:
+        raise HTTPException(502, "Ningún motor responde")
+    datos = [{"id": n, "object": "model", "owned_by": "ollama"} for n in (ollama or [])]
+    datos += [{"id": m["key"], "object": "model", "owned_by": "lmstudio"} for m in (lmstudio or [])]
+    return {"object": "list", "data": datos}
 
 
 @app.post("/v1/chat/completions")
 async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
     if peticion.stream:
         raise HTTPException(400, "El streaming aún no está soportado")
-    opciones = {"num_ctx": NUM_CTX}
-    if peticion.temperature is not None:
-        opciones["temperature"] = peticion.temperature
-    if peticion.top_p is not None:
-        opciones["top_p"] = peticion.top_p
-    if peticion.max_tokens is not None:
-        opciones["num_predict"] = peticion.max_tokens
-    cuerpo = {
-        "model": peticion.model,
-        "messages": [m.model_dump() for m in peticion.messages],
-        "stream": False,
-        "think": peticion.think,
-        "options": opciones,
-    }
     inicio = time.perf_counter()
     async with limite:
         try:
             timeout = httpx.Timeout(TIMEOUT_S, connect=5)
             async with httpx.AsyncClient(timeout=timeout) as client:
-                r = await client.post(f"{OLLAMA_URL}/api/chat", json=cuerpo)
+                ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
+                if ollama is None and lmstudio is None:
+                    raise HTTPException(502, "Ningún motor responde")
+                if peticion.model in (ollama or []):
+                    motor = "ollama"
+                    contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion)
+                elif any(m["key"] == peticion.model for m in (lmstudio or [])):
+                    motor = "lmstudio"
+                    contenido, p_tok, g_tok, fin = await consultar_lmstudio(client, peticion)
+                else:
+                    raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
+        except HTTPException:
+            raise
         except httpx.TimeoutException:
             log.warning("chat usuario=%s modelo=%s error=timeout", usuario, peticion.model)
             raise HTTPException(504, "El motor tardó demasiado en responder")
         except httpx.HTTPError:
             log.warning("chat usuario=%s modelo=%s error=motor_caido", usuario, peticion.model)
-            raise HTTPException(502, "El motor Ollama no responde")
-    if r.status_code == 404:
-        raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
-    if r.status_code != 200:
-        log.warning("chat usuario=%s modelo=%s error=motor_%s", usuario, peticion.model, r.status_code)
-        raise HTTPException(502, "El motor devolvió un error")
-    datos = r.json()
-    prompt_tokens = datos.get("prompt_eval_count", 0)
-    gen_tokens = datos.get("eval_count", 0)
+            raise HTTPException(502, "El motor no responde")
     log.info(
-        "chat usuario=%s modelo=%s motor=ollama tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
-        usuario, peticion.model, time.perf_counter() - inicio, prompt_tokens, gen_tokens,
+        "chat usuario=%s modelo=%s motor=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
+        usuario, peticion.model, motor, time.perf_counter() - inicio, p_tok, g_tok,
     )
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex}",
@@ -115,16 +203,13 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
         "choices": [
             {
                 "index": 0,
-                "message": {
-                    "role": "assistant",
-                    "content": datos.get("message", {}).get("content", ""),
-                },
-                "finish_reason": "length" if datos.get("done_reason") == "length" else "stop",
+                "message": {"role": "assistant", "content": contenido},
+                "finish_reason": fin,
             }
         ],
         "usage": {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": gen_tokens,
-            "total_tokens": prompt_tokens + gen_tokens,
+            "prompt_tokens": p_tok,
+            "completion_tokens": g_tok,
+            "total_tokens": p_tok + g_tok,
         },
     }
