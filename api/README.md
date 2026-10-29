@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.2.1. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.2.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -83,7 +83,7 @@ Respuesta (resumida):
 - LM Studio: la API carga el modelo con 16384 de contexto si no lo está, y apaga su razonamiento por defecto (`think: true` lo activa). La API descarga de LM Studio los modelos que lleven 5 minutos sin usarse (como hace Ollama) para liberar VRAM; la siguiente petición lo vuelve a cargar. Si LM Studio no puede cargar un modelo por falta de memoria, la API responde 503.
 - Límite provisional de 2 peticiones simultáneas; el resto espera. Se afinará tras las pruebas de carga.
 - Esta versión no admite streaming ni imágenes.
-- Windows PowerShell 5.1: hay que enviar el cuerpo como bytes UTF-8, por ejemplo `-ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($cuerpo))`. Si no, con tildes la API responde un error de cuerpo. Al mostrar la respuesta, las tildes pueden verse mal por la codificación de esa consola.
+- Windows PowerShell 5.1: hay que enviar el cuerpo como bytes UTF-8, por ejemplo `-ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($cuerpo))`. Si no, con tildes la API responde un error de cuerpo. La respuesta declara `charset=utf-8`, así que las tildes se muestran bien.
 
 ## Seguridad
 
@@ -107,3 +107,8 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 | API_HOST | 127.0.0.1 en la imagen (el compose usa 0.0.0.0) |
 | API_PORT | 8000 |
 | API_KEYS_FILE | /run/secrets/api_keys.json |
+
+## Probar sin escribir código
+
+- Navegador: abrir `http://<IP_DEL_SERVIDOR>:8000/docs`, pulsar **Authorize**, pegar la clave de API (sin la palabra Bearer) y usar **Try it out** en cada endpoint. Para cambiar de modelo basta con cambiar el campo `model`. Cuidado: Swagger rellena los campos opcionales con valores mínimos (por ejemplo `"max_tokens": 1`, que corta la respuesta a una palabra); hay que borrar los campos que no se necesiten, dejando solo `model` y `messages`.
+- Terminal: `python3 tools/preguntar.py "tu pregunta" [modelo]`. Pide la clave sin mostrarla; la variable `API_URL` cambia la dirección del servidor (por defecto `http://127.0.0.1:8000`).

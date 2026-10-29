@@ -8,6 +8,8 @@ from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
 from app.auth import usuario_actual
@@ -63,7 +65,16 @@ async def ciclo_de_vida(app):
     tarea.cancel()
 
 
-app = FastAPI(title="Coriot_IA API", version="0.2.1", lifespan=ciclo_de_vida)
+class JSONUTF8(JSONResponse):
+    media_type = "application/json; charset=utf-8"
+
+
+app = FastAPI(title="Coriot_IA API", version="0.2.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def manejar_http(request, exc):
+    return JSONUTF8({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
 
 class Mensaje(BaseModel):
