@@ -1,0 +1,133 @@
+import httpx
+
+PREGUNTA = {"role": "user", "content": "hola"}
+
+
+def chat(cliente, auth, modelo, **extra):
+    cuerpo = {"model": modelo, "messages": [PREGUNTA], **extra}
+    return cliente.post("/v1/chat/completions", headers=auth, json=cuerpo)
+
+
+# --- salud ---
+
+def test_health_sin_clave(cliente):
+    r = cliente.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"api": "ok", "ollama": "ok", "lmstudio": "ok"}
+
+
+def test_health_con_ollama_caido(cliente, motores):
+    motores.ollama_caido = True
+    d = cliente.get("/health").json()
+    assert d["ollama"] == "caido" and d["lmstudio"] == "ok"
+
+
+# --- listado de modelos ---
+
+def test_models_sin_clave_da_401(cliente):
+    assert cliente.get("/v1/models").status_code == 401
+
+
+def test_models_con_clave_falsa_da_401(cliente):
+    r = cliente.get("/v1/models", headers={"Authorization": "Bearer cor-falsa"})
+    assert r.status_code == 401
+
+
+def test_models_lista_los_dos_motores_sin_embeddings(cliente, auth):
+    r = cliente.get("/v1/models", headers=auth)
+    assert r.status_code == 200
+    ids = {m["id"]: m["owned_by"] for m in r.json()["data"]}
+    assert ids == {"gemma4:12b": "ollama", "qwen3.5:9b": "ollama", "qwen/qwen3.5-9b": "lmstudio"}
+
+
+def test_models_con_un_motor_caido_lista_el_otro(cliente, auth, motores):
+    motores.ollama_caido = True
+    ids = [m["id"] for m in cliente.get("/v1/models", headers=auth).json()["data"]]
+    assert ids == ["qwen/qwen3.5-9b"]
+
+
+# --- chat ---
+
+def test_chat_sin_clave_da_401(cliente):
+    r = cliente.post("/v1/chat/completions", json={"model": "gemma4:12b", "messages": [PREGUNTA]})
+    assert r.status_code == 401
+
+
+def test_chat_ollama(cliente, auth, motores):
+    r = chat(cliente, auth, "gemma4:12b")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["choices"][0]["message"]["content"] == "respuesta ollama"
+    assert d["usage"] == {"prompt_tokens": 5, "completion_tokens": 7, "total_tokens": 12}
+    cuerpo = motores.llamada("/api/chat")
+    assert cuerpo["think"] is False and cuerpo["options"]["num_ctx"] == 16384
+
+
+def test_chat_lmstudio_apaga_el_razonamiento(cliente, auth, motores):
+    r = chat(cliente, auth, "qwen/qwen3.5-9b")
+    assert r.status_code == 200
+    assert r.json()["choices"][0]["message"]["content"] == "respuesta lmstudio"
+    assert motores.llamada("/v1/chat/completions")["reasoning_effort"] == "none"
+
+
+def test_chat_lmstudio_con_think_no_manda_reasoning_effort(cliente, auth, motores):
+    assert chat(cliente, auth, "qwen/qwen3.5-9b", think=True).status_code == 200
+    assert "reasoning_effort" not in motores.llamada("/v1/chat/completions")
+
+
+def test_chat_lmstudio_carga_el_modelo_si_no_esta_cargado(cliente, auth, motores):
+    motores.lm_modelos[0]["loaded_instances"] = []
+    assert chat(cliente, auth, "qwen/qwen3.5-9b").status_code == 200
+    assert motores.llamada("/api/v1/models/load") == {"model": "qwen/qwen3.5-9b", "context_length": 16384}
+
+
+def test_chat_lmstudio_recarga_si_el_contexto_es_corto(cliente, auth, motores):
+    motores.lm_modelos[0]["loaded_instances"][0]["config"]["context_length"] = 8192
+    assert chat(cliente, auth, "qwen/qwen3.5-9b").status_code == 200
+    assert motores.llamada("/api/v1/models/unload") == {"instance_id": "qwen/qwen3.5-9b"}
+    assert motores.llamada("/api/v1/models/load")["context_length"] == 16384
+
+
+def test_chat_lmstudio_sin_memoria_da_503(cliente, auth, motores):
+    motores.lm_modelos[0]["loaded_instances"] = []
+    motores.carga_estado = 500
+    assert chat(cliente, auth, "qwen/qwen3.5-9b").status_code == 503
+
+
+# --- fallos ---
+
+def test_chat_modelo_inexistente_da_404(cliente, auth):
+    r = chat(cliente, auth, "no-existe")
+    assert r.status_code == 404
+    assert "no-existe" in r.json()["detail"]
+
+
+def test_chat_con_los_dos_motores_caidos_da_502(cliente, auth, motores):
+    motores.ollama_caido = True
+    motores.lm_caido = True
+    assert chat(cliente, auth, "gemma4:12b").status_code == 502
+
+
+def test_chat_con_un_motor_caido_sigue_sirviendo_el_otro(cliente, auth, motores):
+    motores.ollama_caido = True
+    assert chat(cliente, auth, "qwen/qwen3.5-9b").status_code == 200
+
+
+def test_chat_tiempo_agotado_da_504(cliente, auth, motores):
+    motores.chat_error = httpx.ReadTimeout("lento")
+    assert chat(cliente, auth, "gemma4:12b").status_code == 504
+
+
+# --- validación de la petición ---
+
+def test_chat_stream_da_400(cliente, auth):
+    assert chat(cliente, auth, "gemma4:12b", stream=True).status_code == 400
+
+
+def test_chat_sin_mensajes_da_422(cliente, auth):
+    r = cliente.post("/v1/chat/completions", headers=auth, json={"model": "gemma4:12b"})
+    assert r.status_code == 422
+
+
+def test_chat_max_tokens_fuera_de_rango_da_422(cliente, auth):
+    assert chat(cliente, auth, "gemma4:12b", max_tokens=0).status_code == 422

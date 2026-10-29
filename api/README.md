@@ -112,3 +112,11 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 
 - Navegador: abrir `http://<IP_DEL_SERVIDOR>:8000/docs`, pulsar **Authorize**, pegar la clave de API (sin la palabra Bearer) y usar **Try it out** en cada endpoint. Para cambiar de modelo basta con cambiar el campo `model`. Cuidado: Swagger rellena los campos opcionales con valores mínimos (por ejemplo `"max_tokens": 1`, que corta la respuesta a una palabra); hay que borrar los campos que no se necesiten, dejando solo `model` y `messages`.
 - Terminal: `python3 tools/preguntar.py "tu pregunta" [modelo]`. Pide la clave sin mostrarla; la variable `API_URL` cambia la dirección del servidor (por defecto `http://127.0.0.1:8000`).
+
+## Pruebas automáticas
+
+20 pruebas con pytest que simulan Ollama y LM Studio (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado y los errores 400, 404, 422, 502, 503 y 504. Se ejecutan en un contenedor con:
+
+    tools/correr_pruebas.sh
+
+No prueban los motores reales; eso se comprueba a mano con `tools/preguntar.py`.
