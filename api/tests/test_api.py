@@ -36,13 +36,13 @@ def test_models_con_clave_falsa_da_401(cliente):
 def test_models_lista_los_dos_motores_sin_embeddings(cliente, auth):
     r = cliente.get("/v1/models", headers=auth)
     assert r.status_code == 200
-    ids = {m["id"]: m["owned_by"] for m in r.json()["data"]}
+    ids = {m["id"]: m["owned_by"] for m in r.json()["data"] if m["owned_by"] != "coriot"}
     assert ids == {"gemma4:12b": "ollama", "qwen3.5:9b": "ollama", "qwen/qwen3.5-9b": "lmstudio"}
 
 
 def test_models_con_un_motor_caido_lista_el_otro(cliente, auth, motores):
     motores.ollama_caido = True
-    ids = [m["id"] for m in cliente.get("/v1/models", headers=auth).json()["data"]]
+    ids = [m["id"] for m in cliente.get("/v1/models", headers=auth).json()["data"] if m["owned_by"] != "coriot"]
     assert ids == ["qwen/qwen3.5-9b"]
 
 
@@ -131,3 +131,77 @@ def test_chat_sin_mensajes_da_422(cliente, auth):
 
 def test_chat_max_tokens_fuera_de_rango_da_422(cliente, auth):
     assert chat(cliente, auth, "gemma4:12b", max_tokens=0).status_code == 422
+
+
+def test_models_incluye_perfiles_auto(cliente, auth):
+    ids = [m["id"] for m in cliente.get("/v1/models", headers=auth).json()["data"]]
+    assert ids[:4] == ["auto", "auto:rapido", "auto:general", "auto:analisis"]
+
+
+# --- Enrutador (model: "auto") ---
+
+def _chat(cliente, auth, modelo, texto, **extra):
+    cuerpo = {"model": modelo, "messages": [{"role": "user", "content": texto}], **extra}
+    return cliente.post("/v1/chat/completions", headers=auth, json=cuerpo)
+
+
+def test_auto_saludo_va_a_rapido(cliente, auth, motores):
+    r = _chat(cliente, auth, "auto", "hola")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["coriot"] == {"perfil": "rapido", "motor": "ollama"}
+    assert j["model"] == "gemma4:12b"
+    assert motores.llamada("/api/chat")["model"] == "gemma4:12b"
+
+
+def test_auto_pregunta_va_a_general(cliente, auth, motores):
+    j = _chat(cliente, auth, "auto", "¿Qué es un PID?").json()
+    assert j["coriot"] == {"perfil": "general", "motor": "ollama"}
+    assert j["model"] == "gemma4:12b"
+
+
+def test_auto_sin_gemma_usa_qwen(cliente, auth, motores):
+    motores.ollama_modelos = ["qwen3.5:9b"]
+    j = _chat(cliente, auth, "auto", "¿Qué es un PID?").json()
+    assert j["model"] == "qwen3.5:9b"
+    assert j["coriot"]["motor"] == "ollama"
+
+
+def test_auto_con_ollama_caido_usa_lmstudio(cliente, auth, motores):
+    motores.ollama_caido = True
+    r = _chat(cliente, auth, "auto", "¿Qué es un PID?")
+    assert r.status_code == 200
+    j = r.json()
+    assert j["model"] == "qwen/qwen3.5-9b"
+    assert j["coriot"] == {"perfil": "general", "motor": "lmstudio"}
+    assert motores.llamada("/v1/chat/completions")["model"] == "qwen/qwen3.5-9b"
+
+
+def test_auto_analisis_activa_razonamiento(cliente, auth, motores):
+    j = _chat(cliente, auth, "auto:analisis", "Compara dos controladores").json()
+    assert j["coriot"]["perfil"] == "analisis"
+    assert j["model"] == "qwen3.5:9b"
+    assert motores.llamada("/api/chat")["think"] is True
+
+
+def test_auto_think_true_va_a_analisis(cliente, auth, motores):
+    j = _chat(cliente, auth, "auto", "hola", think=True).json()
+    assert j["coriot"]["perfil"] == "analisis"
+
+
+def test_auto_perfil_inexistente_da_400(cliente, auth, motores):
+    r = _chat(cliente, auth, "auto:inventado", "hola")
+    assert r.status_code == 400
+    assert "inventado" in r.json()["detail"]
+
+
+def test_auto_perfil_sin_modelos_da_503(cliente, auth, motores):
+    motores.ollama_modelos = []
+    r = _chat(cliente, auth, "auto:vision", "describe la imagen")
+    assert r.status_code == 503
+
+
+def test_modelo_explicito_no_usa_enrutador(cliente, auth, motores):
+    j = _chat(cliente, auth, "gemma4:12b", "hola").json()
+    assert j["model"] == "gemma4:12b"
+    assert j["coriot"] == {"perfil": None, "motor": "ollama"}

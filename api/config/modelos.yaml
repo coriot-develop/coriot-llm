@@ -1,0 +1,40 @@
+# Matriz de modelos de Coriot_IA. La API la lee al arrancar.
+# Datos medidos del 27 al 29 de octubre de 2026: Q4_K_M, contexto 16384, 100 % GPU.
+# null = sin medir.
+version: 1
+
+# Cada perfil es una lista de candidatos en orden de preferencia.
+perfiles:
+  rapido:   ["gemma4:12b"]            # provisional: modelo pequeño por medir
+  general:  ["gemma4:12b", "qwen3.5:9b", "qwen/qwen3.5-9b"]
+  vision:   ["gemma4:12b", "qwen3.5:9b"]                      # visión sin probar
+  analisis: ["qwen3.5:9b", "qwen/qwen3.5-9b"]                 # usa think: true
+
+modelos:
+  "gemma4:12b":
+    motor: ollama
+    capacidades: {vision: true, tools: true, thinking: false}
+    vram_mib: 10150
+    ram_gib: 1.5
+    lectura_tok_s: 1340
+    gen_tok_s: 61
+    calidad_eval: 50          # sobre 56, 7 preguntas, una ejecución
+    eval_7_preguntas_s: 56.7
+  "qwen3.5:9b":
+    motor: ollama
+    capacidades: {vision: true, tools: true, thinking: true}
+    vram_mib: 7567
+    ram_gib: 0.9
+    lectura_tok_s: 2080
+    gen_tok_s: 45
+    calidad_eval: 48
+    eval_7_preguntas_s: 81.5
+  "qwen/qwen3.5-9b":
+    motor: lmstudio
+    capacidades: {vision: true, tools: true, thinking: true}
+    vram_mib: 7380
+    ram_gib: 0.5
+    lectura_tok_s: null
+    gen_tok_s: null
+    calidad_eval: 45.5        # sin razonamiento; 47.5 con razonamiento (403 s)
+    eval_7_preguntas_s: 84.9

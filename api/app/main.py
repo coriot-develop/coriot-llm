@@ -13,12 +13,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
 from app.auth import usuario_actual
+from app.enrutador import cargar_matriz, clasificar, elegir_modelo, perfil_de_modelo
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 LMSTUDIO_URL = os.getenv("LMSTUDIO_URL", "http://127.0.0.1:1234")
 NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 MAX_CONCURRENTES = int(os.getenv("MAX_CONCURRENTES", "2"))
 TIMEOUT_S = float(os.getenv("TIMEOUT_S", "300"))
+MATRIZ = cargar_matriz()
 
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
@@ -69,7 +71,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.2.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.3.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -223,6 +225,7 @@ async def listar_modelos(usuario: str = Depends(usuario_actual)):
         raise HTTPException(502, "Ningún motor responde")
     datos = [{"id": n, "object": "model", "owned_by": "ollama"} for n in (ollama or [])]
     datos += [{"id": m["key"], "object": "model", "owned_by": "lmstudio"} for m in (lmstudio or [])]
+    datos = [{"id": a, "object": "model", "owned_by": "coriot"} for a in ("auto", "auto:rapido", "auto:general", "auto:analisis")] + datos
     return {"object": "list", "data": datos}
 
 
@@ -230,6 +233,11 @@ async def listar_modelos(usuario: str = Depends(usuario_actual)):
 async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
     if peticion.stream:
         raise HTTPException(400, "El streaming aún no está soportado")
+    try:
+        es_auto, perfil_pedido = perfil_de_modelo(peticion.model)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    perfil = None
     inicio = time.perf_counter()
     async with limite:
         try:
@@ -238,6 +246,13 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                 ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
                 if ollama is None and lmstudio is None:
                     raise HTTPException(502, "Ningún motor responde")
+                if es_auto:
+                    perfil = clasificar(peticion.messages, peticion.think, perfil_pedido)
+                    disponibles = {"ollama": ollama, "lmstudio": [m["key"] for m in lmstudio] if lmstudio is not None else None}
+                    eleccion = elegir_modelo(MATRIZ, perfil, disponibles)
+                    if eleccion is None:
+                        raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
+                    peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
                 if peticion.model in (ollama or []):
                     motor = "ollama"
                     contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion)
@@ -255,8 +270,8 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             log.warning("chat usuario=%s modelo=%s error=motor_caido", usuario, peticion.model)
             raise HTTPException(502, "El motor no responde")
     log.info(
-        "chat usuario=%s modelo=%s motor=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
-        usuario, peticion.model, motor, time.perf_counter() - inicio, p_tok, g_tok,
+        "chat usuario=%s perfil=%s modelo=%s motor=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
+        usuario, perfil or "-", peticion.model, motor, time.perf_counter() - inicio, p_tok, g_tok,
     )
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex}",
@@ -275,4 +290,5 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             "completion_tokens": g_tok,
             "total_tokens": p_tok + g_tok,
         },
+        "coriot": {"perfil": perfil, "motor": motor},
     }
