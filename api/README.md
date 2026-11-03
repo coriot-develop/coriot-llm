@@ -120,3 +120,28 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
     tools/correr_pruebas.sh
 
 No prueban los motores reales; eso se comprueba a mano con `tools/preguntar.py`.
+
+## Elección automática de modelo (desde v0.3.0)
+
+Con `"model": "auto"` la API elige el modelo según el tipo de petición, usando la matriz `config/modelos.yaml`.
+
+| Perfil | Cuándo se usa | Modelos, en orden de preferencia |
+| --- | --- | --- |
+| rapido | Saludos y cortesía cortos (hasta 6 palabras, sin pregunta) | gemma4:12b |
+| general | Todo lo demás | gemma4:12b → qwen3.5:9b → qwen/qwen3.5-9b |
+| analisis | `"think": true` o `"model": "auto:analisis"`; activa el razonamiento | qwen3.5:9b → qwen/qwen3.5-9b |
+| vision | Solo con `"model": "auto:vision"` (las imágenes aún no se admiten) | gemma4:12b → qwen3.5:9b |
+
+- Para forzar un perfil: `"model": "auto:general"`, `"auto:rapido"`, etc. Un perfil inexistente da 400.
+- Si el primer modelo del perfil no está o su motor no responde, se usa el siguiente. Si ninguno está disponible, da 503.
+- La respuesta trae en `model` el modelo que respondió y en `coriot` el perfil y el motor usados.
+- Pedir un modelo concreto (por ejemplo `"gemma4:12b"`) sigue funcionando igual que antes, sin enrutador.
+- Para cambiar la matriz: editar `config/modelos.yaml` y reconstruir con `sudo docker compose up -d --build` en `~/coriot_ia/compose`.
+
+Ejemplo:
+
+```bash
+curl -s http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
+  -H "Authorization: Bearer <CLAVE>" -H "Content-Type: application/json; charset=utf-8" \
+  -d '{"model": "auto", "messages": [{"role": "user", "content": "¿Qué es un controlador PID?"}]}'
+```
