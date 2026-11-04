@@ -145,3 +145,21 @@ curl -s http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
   -H "Authorization: Bearer <CLAVE>" -H "Content-Type: application/json; charset=utf-8" \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "¿Qué es un controlador PID?"}]}'
 ```
+
+## Respuestas en streaming (desde v0.4.0)
+
+Con `"stream": true` la respuesta llega por trozos mientras el modelo la genera, en el formato de eventos de OpenAI (`text/event-stream`), compatible con interfaces de chat como Open WebUI.
+
+- El primer evento incluye el campo `coriot` con el perfil y el motor usados; el último es `data: [DONE]`.
+- Si el modelo no existe o el motor no responde antes de empezar, se devuelve el error HTTP habitual (404, 502, 503, 504).
+- Si el motor falla a mitad de la respuesta, llega un evento `{"error": {"message": ...}}` seguido de `[DONE]`.
+- La petición ocupa su cupo de la cola mientras dura el stream; si el cliente se desconecta, el cupo se libera.
+- El registro anota el tiempo al primer token (`primer_token=`).
+
+Ejemplo (la opción `-N` de curl muestra los trozos según llegan):
+
+~~~bash
+curl -sN http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
+  -H "Authorization: Bearer <CLAVE>" -H "Content-Type: application/json; charset=utf-8" \
+  -d '{"model": "auto", "stream": true, "messages": [{"role": "user", "content": "¿Qué es un controlador PID?"}]}'
+~~~

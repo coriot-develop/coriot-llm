@@ -28,6 +28,7 @@ class Motores:
         self.chat_error = None
         self.carga_estado = 200
         self.llamadas = []
+        self.corte = None
 
     def __call__(self, request):
         puerto, ruta = request.url.port, request.url.path
@@ -43,6 +44,13 @@ class Motores:
             if ruta == "/api/chat":
                 if self.chat_error:
                     raise self.chat_error
+                if cuerpo.get("stream"):
+                    return self._por_trozos([
+                        json.dumps({"message": {"content": "respuesta "}, "done": False}) + "\n",
+                        json.dumps({"message": {"content": "ollama"}, "done": False}) + "\n",
+                        json.dumps({"message": {"content": ""}, "done": True, "done_reason": "stop",
+                                    "prompt_eval_count": 5, "eval_count": 7}) + "\n",
+                    ])
                 return httpx.Response(
                     200,
                     json={
@@ -64,6 +72,13 @@ class Motores:
             if ruta == "/v1/chat/completions":
                 if self.chat_error:
                     raise self.chat_error
+                if cuerpo.get("stream"):
+                    return self._por_trozos([
+                        "data: " + json.dumps({"choices": [{"delta": {"content": "respuesta "}, "finish_reason": None}]}) + "\n\n",
+                        "data: " + json.dumps({"choices": [{"delta": {"content": "lmstudio"}, "finish_reason": "stop"}],
+                                               "usage": {"prompt_tokens": 4, "completion_tokens": 6}}) + "\n\n",
+                        "data: [DONE]\n\n",
+                    ])
                 return httpx.Response(
                     200,
                     json={
@@ -72,6 +87,17 @@ class Motores:
                     },
                 )
         return httpx.Response(404, json={"error": "ruta no simulada"})
+
+    def _por_trozos(self, trozos):
+        corte = self.corte
+
+        async def generar():
+            for i, t in enumerate(trozos):
+                if corte is not None and i == 1:
+                    raise corte
+                yield t.encode()
+
+        return httpx.Response(200, content=generar())
 
     def llamada(self, ruta):
         """Cuerpo de la primera llamada a esa ruta, o None si no hubo."""

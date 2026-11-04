@@ -1,3 +1,4 @@
+import json
 import httpx
 
 PREGUNTA = {"role": "user", "content": "hola"}
@@ -120,8 +121,68 @@ def test_chat_tiempo_agotado_da_504(cliente, auth, motores):
 
 # --- validación de la petición ---
 
-def test_chat_stream_da_400(cliente, auth):
-    assert chat(cliente, auth, "gemma4:12b", stream=True).status_code == 400
+def _eventos(r):
+    eventos = []
+    for linea in r.text.splitlines():
+        if linea.startswith("data: "):
+            dato = linea[6:]
+            eventos.append(dato if dato == "[DONE]" else json.loads(dato))
+    return eventos
+
+
+def _texto(eventos):
+    return "".join(e["choices"][0]["delta"].get("content", "") for e in eventos if isinstance(e, dict) and "choices" in e)
+
+
+def test_stream_ollama_reenvia_trozos(cliente, auth, motores):
+    r = _chat(cliente, auth, "gemma4:12b", "hola", stream=True)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    ev = _eventos(r)
+    assert ev[-1] == "[DONE]"
+    assert ev[0]["coriot"] == {"perfil": None, "motor": "ollama"}
+    assert _texto(ev) == "respuesta ollama"
+    assert ev[-2]["choices"][0]["finish_reason"] == "stop"
+    assert motores.llamada("/api/chat")["stream"] is True
+
+
+def test_stream_lmstudio_reenvia_trozos(cliente, auth, motores):
+    r = _chat(cliente, auth, "qwen/qwen3.5-9b", "hola", stream=True)
+    assert r.status_code == 200
+    ev = _eventos(r)
+    assert ev[0]["coriot"]["motor"] == "lmstudio"
+    assert _texto(ev) == "respuesta lmstudio"
+    assert ev[-1] == "[DONE]"
+    enviado = motores.llamada("/v1/chat/completions")
+    assert enviado["stream"] is True and enviado["reasoning_effort"] == "none"
+
+
+def test_stream_con_auto(cliente, auth, motores):
+    ev = _eventos(_chat(cliente, auth, "auto", "hola", stream=True))
+    assert ev[0]["coriot"]["perfil"] == "rapido"
+    assert ev[0]["model"] == "gemma4:12b"
+
+
+def test_stream_modelo_inexistente_da_404(cliente, auth, motores):
+    assert _chat(cliente, auth, "no-existe", "hola", stream=True).status_code == 404
+
+
+def test_stream_corte_a_mitad_envia_error(cliente, auth, motores):
+    motores.corte = httpx.ReadTimeout("lento")
+    r = _chat(cliente, auth, "gemma4:12b", "hola", stream=True)
+    assert r.status_code == 200
+    ev = _eventos(r)
+    assert any(isinstance(e, dict) and "tardó" in e.get("error", {}).get("message", "") for e in ev)
+    assert ev[-1] == "[DONE]"
+
+
+def test_stream_libera_la_cola(cliente, auth, motores):
+    from app import main
+    _chat(cliente, auth, "gemma4:12b", "hola", stream=True)
+    _chat(cliente, auth, "no-existe", "hola", stream=True)
+    motores.corte = httpx.ReadTimeout("lento")
+    _chat(cliente, auth, "gemma4:12b", "hola", stream=True)
+    assert main.limite._value == main.MAX_CONCURRENTES
 
 
 def test_chat_sin_mensajes_da_422(cliente, auth):

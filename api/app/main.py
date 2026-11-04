@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 import os
@@ -8,7 +9,8 @@ from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
@@ -71,7 +73,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.3.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.4.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -229,38 +231,202 @@ async def listar_modelos(usuario: str = Depends(usuario_actual)):
     return {"object": "list", "data": datos}
 
 
+def _lm_entra():
+    global en_curso_lmstudio
+    en_curso_lmstudio += 1
+
+
+def _lm_sale(modelo):
+    global en_curso_lmstudio
+    en_curso_lmstudio -= 1
+    ultimo_uso_lmstudio[modelo] = time.monotonic()
+
+
+def _sse(datos):
+    return "data: " + json.dumps(datos, ensure_ascii=False) + "\n\n"
+
+
+def _fragmento(id_, creado, modelo, delta, fin=None, extra=None):
+    d = {
+        "id": id_,
+        "object": "chat.completion.chunk",
+        "created": creado,
+        "model": modelo,
+        "choices": [{"index": 0, "delta": delta, "finish_reason": fin}],
+    }
+    if extra:
+        d.update(extra)
+    return _sse(d)
+
+
+async def _abrir_stream(client, motor, p):
+    """Abre la petición en streaming y comprueba el estado del motor antes de emitir nada."""
+    mensajes = [m.model_dump() for m in p.messages]
+    if motor == "ollama":
+        opciones = {"num_ctx": NUM_CTX}
+        if p.temperature is not None:
+            opciones["temperature"] = p.temperature
+        if p.top_p is not None:
+            opciones["top_p"] = p.top_p
+        if p.max_tokens is not None:
+            opciones["num_predict"] = p.max_tokens
+        url = f"{OLLAMA_URL}/api/chat"
+        cuerpo = {"model": p.model, "messages": mensajes, "stream": True, "think": p.think, "options": opciones}
+    else:
+        await asegurar_cargado_lmstudio(client, p.model)
+        url = f"{LMSTUDIO_URL}/v1/chat/completions"
+        cuerpo = {"model": p.model, "messages": mensajes, "stream": True}
+        if not p.think:
+            cuerpo["reasoning_effort"] = "none"
+        if p.temperature is not None:
+            cuerpo["temperature"] = p.temperature
+        if p.top_p is not None:
+            cuerpo["top_p"] = p.top_p
+        if p.max_tokens is not None:
+            cuerpo["max_tokens"] = p.max_tokens
+    r = await client.send(client.build_request("POST", url, json=cuerpo), stream=True)
+    if r.status_code != 200:
+        await r.aclose()
+        if r.status_code == 404 and motor == "ollama":
+            raise HTTPException(404, f"El modelo '{p.model}' no está disponible")
+        nombre = "Ollama" if motor == "ollama" else "LM Studio"
+        raise HTTPException(502, f"El motor {nombre} devolvió un error")
+    return r
+
+
+async def _trozos(motor, r):
+    """Recorre la respuesta del motor y da (texto, fin, prompt_tokens, gen_tokens) por trozo."""
+    async for linea in r.aiter_lines():
+        linea = linea.strip()
+        if not linea:
+            continue
+        if motor == "ollama":
+            d = json.loads(linea)
+            texto = (d.get("message") or {}).get("content") or ""
+            if d.get("done"):
+                fin = "length" if d.get("done_reason") == "length" else "stop"
+                yield texto, fin, d.get("prompt_eval_count", 0), d.get("eval_count", 0)
+                return
+            if texto:
+                yield texto, None, 0, 0
+        else:
+            if not linea.startswith("data:"):
+                continue
+            dato = linea[5:].strip()
+            if dato == "[DONE]":
+                return
+            d = json.loads(dato)
+            uso = d.get("usage") or {}
+            elecciones = d.get("choices") or []
+            texto, fin = "", None
+            if elecciones:
+                texto = (elecciones[0].get("delta") or {}).get("content") or ""
+                razon = elecciones[0].get("finish_reason")
+                if razon:
+                    fin = "length" if razon == "length" else "stop"
+            yield texto, fin, uso.get("prompt_tokens", 0), uso.get("completion_tokens", 0)
+
+
+class _Limpieza:
+    """Cierra la conexión con el motor y libera el cupo de la cola, una sola vez."""
+
+    def __init__(self, client, respuesta, motor, modelo):
+        self.client, self.respuesta, self.motor, self.modelo = client, respuesta, motor, modelo
+        self.hecha = False
+
+    async def __call__(self):
+        if self.hecha:
+            return
+        self.hecha = True
+        try:
+            await self.respuesta.aclose()
+            await self.client.aclose()
+        finally:
+            if self.motor == "lmstudio":
+                _lm_sale(self.modelo)
+            limite.release()
+
+
+async def _emitir(limpieza, motor, p, perfil, usuario, inicio):
+    id_ = f"chatcmpl-{uuid.uuid4().hex}"
+    creado = int(time.time())
+    p_tok = g_tok = 0
+    fin = "stop"
+    primero = None
+    error = "-"
+    try:
+        yield _fragmento(id_, creado, p.model, {"role": "assistant", "content": ""},
+                         extra={"coriot": {"perfil": perfil, "motor": motor}})
+        async for texto, f, pt, gt in _trozos(motor, limpieza.respuesta):
+            if texto:
+                if primero is None:
+                    primero = time.perf_counter() - inicio
+                yield _fragmento(id_, creado, p.model, {"content": texto})
+            p_tok, g_tok = pt or p_tok, gt or g_tok
+            if f:
+                fin = f
+        yield _fragmento(id_, creado, p.model, {}, fin=fin)
+        yield "data: [DONE]\n\n"
+    except (asyncio.CancelledError, GeneratorExit):
+        error = "cancelado"
+        raise
+    except httpx.TimeoutException:
+        error = "timeout"
+        yield _sse({"error": {"message": "El motor tardó demasiado en responder"}})
+        yield "data: [DONE]\n\n"
+    except (httpx.HTTPError, ValueError):
+        error = "motor"
+        yield _sse({"error": {"message": "El motor dejó de responder"}})
+        yield "data: [DONE]\n\n"
+    finally:
+        await limpieza()
+        log.info(
+            "chat usuario=%s perfil=%s modelo=%s motor=%s stream=si primer_token=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s error=%s",
+            usuario, perfil or "-", p.model, motor,
+            f"{primero:.2f}s" if primero is not None else "-",
+            time.perf_counter() - inicio, p_tok, g_tok, error,
+        )
+
+
 @app.post("/v1/chat/completions")
 async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
-    if peticion.stream:
-        raise HTTPException(400, "El streaming aún no está soportado")
     try:
         es_auto, perfil_pedido = perfil_de_modelo(peticion.model)
     except ValueError as e:
         raise HTTPException(400, str(e))
     perfil = None
     inicio = time.perf_counter()
-    async with limite:
+    await limite.acquire()
+    client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=5))
+    entregado = False
+    lm_activo = False
+    try:
         try:
-            timeout = httpx.Timeout(TIMEOUT_S, connect=5)
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
-                if ollama is None and lmstudio is None:
-                    raise HTTPException(502, "Ningún motor responde")
-                if es_auto:
-                    perfil = clasificar(peticion.messages, peticion.think, perfil_pedido)
-                    disponibles = {"ollama": ollama, "lmstudio": [m["key"] for m in lmstudio] if lmstudio is not None else None}
-                    eleccion = elegir_modelo(MATRIZ, perfil, disponibles)
-                    if eleccion is None:
-                        raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
-                    peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
-                if peticion.model in (ollama or []):
-                    motor = "ollama"
-                    contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion)
-                elif any(m["key"] == peticion.model for m in (lmstudio or [])):
-                    motor = "lmstudio"
-                    contenido, p_tok, g_tok, fin = await consultar_lmstudio(client, peticion)
-                else:
-                    raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
+            ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
+            if ollama is None and lmstudio is None:
+                raise HTTPException(502, "Ningún motor responde")
+            if es_auto:
+                perfil = clasificar(peticion.messages, peticion.think, perfil_pedido)
+                disponibles = {"ollama": ollama, "lmstudio": [m["key"] for m in lmstudio] if lmstudio is not None else None}
+                eleccion = elegir_modelo(MATRIZ, perfil, disponibles)
+                if eleccion is None:
+                    raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
+                peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
+            if peticion.model in (ollama or []):
+                motor = "ollama"
+            elif any(m["key"] == peticion.model for m in (lmstudio or [])):
+                motor = "lmstudio"
+            else:
+                raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
+            if peticion.stream:
+                if motor == "lmstudio":
+                    _lm_entra()
+                    lm_activo = True
+                respuesta_motor = await _abrir_stream(client, motor, peticion)
+            elif motor == "ollama":
+                contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion)
+            else:
+                contenido, p_tok, g_tok, fin = await consultar_lmstudio(client, peticion)
         except HTTPException:
             raise
         except httpx.TimeoutException:
@@ -269,6 +435,21 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
         except httpx.HTTPError:
             log.warning("chat usuario=%s modelo=%s error=motor_caido", usuario, peticion.model)
             raise HTTPException(502, "El motor no responde")
+        if peticion.stream:
+            limpieza = _Limpieza(client, respuesta_motor, motor, peticion.model)
+            entregado = True
+            return StreamingResponse(
+                _emitir(limpieza, motor, peticion, perfil, usuario, inicio),
+                media_type="text/event-stream; charset=utf-8",
+                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+                background=BackgroundTask(limpieza),
+            )
+    finally:
+        if not entregado:
+            await client.aclose()
+            if lm_activo:
+                _lm_sale(peticion.model)
+            limite.release()
     log.info(
         "chat usuario=%s perfil=%s modelo=%s motor=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
         usuario, perfil or "-", peticion.model, motor, time.perf_counter() - inicio, p_tok, g_tok,
