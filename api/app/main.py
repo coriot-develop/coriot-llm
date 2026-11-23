@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
+from app import rag
 from app.auth import usuario_actual
 from app.enrutador import cargar_matriz, clasificar, elegir_modelo, perfil_de_modelo
 
@@ -67,13 +68,14 @@ async def ciclo_de_vida(app):
     tarea = asyncio.create_task(vigilante_lmstudio())
     yield
     tarea.cancel()
+    await rag.cerrar()
 
 
 class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.4.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.5.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -227,7 +229,7 @@ async def listar_modelos(usuario: str = Depends(usuario_actual)):
         raise HTTPException(502, "Ningún motor responde")
     datos = [{"id": n, "object": "model", "owned_by": "ollama"} for n in (ollama or [])]
     datos += [{"id": m["key"], "object": "model", "owned_by": "lmstudio"} for m in (lmstudio or [])]
-    datos = [{"id": a, "object": "model", "owned_by": "coriot"} for a in ("auto", "auto:rapido", "auto:general", "auto:analisis")] + datos
+    datos = [{"id": a, "object": "model", "owned_by": "coriot"} for a in ("auto", "auto:rapido", "auto:general", "auto:analisis", rag.MODELO_RAG)] + datos
     return {"object": "list", "data": datos}
 
 
@@ -347,13 +349,14 @@ class _Limpieza:
             limite.release()
 
 
-async def _emitir(limpieza, motor, p, perfil, usuario, inicio):
+async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None):
     id_ = f"chatcmpl-{uuid.uuid4().hex}"
     creado = int(time.time())
     p_tok = g_tok = 0
     fin = "stop"
     primero = None
     error = "-"
+    texto_total = []
     try:
         yield _fragmento(id_, creado, p.model, {"role": "assistant", "content": ""},
                          extra={"coriot": {"perfil": perfil, "motor": motor}})
@@ -361,10 +364,15 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio):
             if texto:
                 if primero is None:
                     primero = time.perf_counter() - inicio
+                texto_total.append(texto)
                 yield _fragmento(id_, creado, p.model, {"content": texto})
             p_tok, g_tok = pt or p_tok, gt or g_tok
             if f:
                 fin = f
+        if fragmentos is not None:
+            fuentes = rag.seccion_fuentes("".join(texto_total), fragmentos)
+            if fuentes:
+                yield _fragmento(id_, creado, p.model, {"content": fuentes})
         yield _fragmento(id_, creado, p.model, {}, fin=fin)
         yield "data: [DONE]\n\n"
     except (asyncio.CancelledError, GeneratorExit):
@@ -381,8 +389,8 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio):
     finally:
         await limpieza()
         log.info(
-            "chat usuario=%s perfil=%s modelo=%s motor=%s stream=si primer_token=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s error=%s",
-            usuario, perfil or "-", p.model, motor,
+            "chat usuario=%s perfil=%s modelo=%s motor=%s rag=%s stream=si primer_token=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s error=%s",
+            usuario, perfil or "-", p.model, motor, len(fragmentos) if fragmentos is not None else "-",
             f"{primero:.2f}s" if primero is not None else "-",
             time.perf_counter() - inicio, p_tok, g_tok, error,
         )
@@ -390,8 +398,10 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio):
 
 @app.post("/v1/chat/completions")
 async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
+    es_rag = peticion.model == rag.MODELO_RAG
+    fragmentos = None
     try:
-        es_auto, perfil_pedido = perfil_de_modelo(peticion.model)
+        es_auto, perfil_pedido = (True, "general") if es_rag else perfil_de_modelo(peticion.model)
     except ValueError as e:
         raise HTTPException(400, str(e))
     perfil = None
@@ -412,6 +422,14 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                 if eleccion is None:
                     raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
                 peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
+            if es_rag:
+                try:
+                    fragmentos = await rag.recuperar(client, rag.ultima_pregunta(peticion.messages))
+                except Exception as e:
+                    log.warning("rag usuario=%s error=%s", usuario, type(e).__name__)
+                    raise HTTPException(503, "La base de conocimiento no responde")
+                mensajes = [Mensaje(**m) for m in rag.armar_mensajes(peticion.messages, fragmentos)]
+                peticion = peticion.model_copy(update={"messages": mensajes})
             if peticion.model in (ollama or []):
                 motor = "ollama"
             elif any(m["key"] == peticion.model for m in (lmstudio or [])):
@@ -439,7 +457,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             limpieza = _Limpieza(client, respuesta_motor, motor, peticion.model)
             entregado = True
             return StreamingResponse(
-                _emitir(limpieza, motor, peticion, perfil, usuario, inicio),
+                _emitir(limpieza, motor, peticion, perfil, usuario, inicio, fragmentos),
                 media_type="text/event-stream; charset=utf-8",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
                 background=BackgroundTask(limpieza),
@@ -450,9 +468,12 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             if lm_activo:
                 _lm_sale(peticion.model)
             limite.release()
+    if fragmentos is not None:
+        contenido += rag.seccion_fuentes(contenido, fragmentos)
     log.info(
-        "chat usuario=%s perfil=%s modelo=%s motor=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
-        usuario, perfil or "-", peticion.model, motor, time.perf_counter() - inicio, p_tok, g_tok,
+        "chat usuario=%s perfil=%s modelo=%s motor=%s rag=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
+        usuario, perfil or "-", peticion.model, motor, len(fragmentos) if fragmentos is not None else "-",
+        time.perf_counter() - inicio, p_tok, g_tok,
     )
     return {
         "id": f"chatcmpl-{uuid.uuid4().hex}",

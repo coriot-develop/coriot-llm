@@ -3,3 +3,5 @@ uvicorn[standard]
 httpx
 pytest
 PyYAML==6.0.3
+psycopg[binary]
+psycopg-pool
