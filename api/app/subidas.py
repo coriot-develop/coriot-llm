@@ -345,7 +345,7 @@ class Base:
     async def listar_subidas(self, usuario):
         return await self._todos(
             "SELECT s.id, s.archivo_original, s.subido_por, s.fecha_subida, s.estado, s.metadatos_propuestos,"
-            " s.metadatos, s.documento_id, s.error, d.titulo AS titulo_documento"
+            " s.metadatos, s.documento_id, s.error, s.progreso, d.titulo AS titulo_documento"
             " FROM subidas s LEFT JOIN documentos d ON d.id = s.documento_id"
             " WHERE (%(u)s::text IS NULL OR s.subido_por = %(u)s)"
             " AND (s.estado <> 'listo' OR s.actualizado > now() - interval '7 days')"
@@ -518,6 +518,7 @@ def _publica(f):
         "fecha_subida": f["fecha_subida"].isoformat() if f.get("fecha_subida") else None,
         "estado": f["estado"], "propuesta": f.get("metadatos_propuestos"), "metadatos": f.get("metadatos"),
         "documento_id": f.get("documento_id"), "titulo_documento": f.get("titulo_documento"), "error": f.get("error"),
+        "progreso": f.get("progreso"),
     }
 
 

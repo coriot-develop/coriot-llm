@@ -318,7 +318,7 @@ async function cargarSubidas() {
   estado.primeraCarga = false;
   estado.subidas = d.subidas;
   llenarListas();
-  const firma = d.subidas.map((s) => `${s.id}:${s.estado}:${s.propuesta ? 1 : 0}`).join("|");
+  const firma = d.subidas.map((s) => `${s.id}:${s.estado}:${s.propuesta ? 1 : 0}:${JSON.stringify(s.progreso || null)}`).join("|");
   if (firma !== estado.firma) { estado.firma = firma; dibujarSubir(); dibujarProceso(); }
 }
 
@@ -551,14 +551,37 @@ async function descartar(id) {
   } catch (e) { avisar(e.message, "error"); }
 }
 
+function textoEstado(s) {
+  const p = s.progreso;
+  if (s.estado === "procesando" && p) {
+    if (p.etapa === "extrayendo" && p.total) return `Procesando · página ${p.pagina} de ${p.total}`;
+    if (p.etapa === "extrayendo") return "Procesando · leyendo el documento";
+    if (p.etapa === "fragmentando") return "Procesando · dividiendo en fragmentos";
+    if (p.etapa === "vectores") return "Procesando · preparando la búsqueda";
+  }
+  return E[s.estado] + (s.estado === "error" && s.error ? `: ${s.error}` : "");
+}
+
+function barra(s) {
+  const p = s.progreso;
+  if (s.estado !== "procesando" || !p || !p.total) return null;
+  const hechas = p.etapa === "extrayendo" ? p.pagina : p.total;
+  const pct = Math.round(100 * hechas / p.total);
+  return el("div", {role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(p.total), "aria-valuenow": String(hechas),
+    "aria-label": "Progreso del procesamiento", style: "flex-basis:100%;height:8px;background:var(--digital-claro);border-radius:999px"},
+    [el("div", {style: `width:${pct}%;height:8px;background:var(--digital);border-radius:999px`})]);
+}
+
 function dibujarRecientes() {
   const lista = estado.subidas.filter((s) => ["en_cola", "procesando", "listo"].includes(s.estado) || (s.estado === "error" && s.metadatos));
   const ul = $("lista-recientes");
   if (!lista.length) { ul.replaceChildren(el("li", {clase: "tenue", texto: "Nada en cola ni procesado en los últimos 7 días."})); return; }
   ul.replaceChildren(...lista.map((s) => {
     const clase = s.estado === "listo" ? "e-ok" : s.estado === "error" ? "e-error" : "e-azul";
+    const quitar = s.estado === "error" ? el("button", {type: "button", clase: "btn", texto: "Quitar", onclick: () => descartar(s.id)}) : null;
     return el("li", {}, [el("span", {texto: (s.metadatos && s.metadatos.titulo) || s.archivo}),
-      el("span", {clase: "etiqueta " + clase, texto: E[s.estado] + (s.estado === "error" && s.error ? `: ${s.error}` : "")})]);
+      el("span", {style: "display:flex;gap:8px;align-items:center;flex-wrap:wrap"}, [el("span", {clase: "etiqueta " + clase, texto: textoEstado(s)}), quitar]),
+      barra(s)]);
   }));
 }
 
@@ -627,7 +650,7 @@ function dibujarProceso() {
   $("panel-proceso").classList.toggle("oculto", lista.length === 0);
   $("lista-proceso").replaceChildren(...lista.map((s) => el("li", {}, [
     el("span", {texto: (s.metadatos && s.metadatos.titulo) || s.archivo}),
-    el("span", {clase: "etiqueta e-azul", texto: E[s.estado]})])));
+    el("span", {clase: "etiqueta e-azul", texto: textoEstado(s)}), barra(s)])));
 }
 
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
