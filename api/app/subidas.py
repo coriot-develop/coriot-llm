@@ -22,7 +22,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from app import rag
@@ -740,3 +740,11 @@ CABECERAS_PAGINA = {
 @router.get("/", include_in_schema=False)
 async def pagina():
     return HTMLResponse(PAGINA.read_text(encoding="utf-8"), headers=CABECERAS_PAGINA)
+
+
+MASCOTA = Path(__file__).with_name("mascota.png")
+
+
+@router.get("/mascota.png", include_in_schema=False)
+async def mascota():
+    return FileResponse(MASCOTA, media_type="image/png", headers={"Cache-Control": "max-age=86400"})

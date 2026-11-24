@@ -20,3 +20,10 @@ def test_la_pagina_no_carga_nada_de_fuera_ni_usa_innerHTML(cliente):
 def test_la_pagina_no_aparece_en_la_documentacion(cliente):
     rutas = cliente.get("/openapi.json").json()["paths"]
     assert "/subir" not in rutas and "/subir/" not in rutas
+
+
+def test_la_mascota_se_sirve_como_png(cliente):
+    r = cliente.get("/subir/mascota.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert 'src="/subir/mascota.png"' in cliente.get("/subir").text

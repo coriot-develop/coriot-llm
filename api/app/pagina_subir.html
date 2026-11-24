@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coriot · Documentos del laboratorio</title>
+<link rel="icon" type="image/png" href="/subir/mascota.png">
 <style>
 :root{
   --itm:#102D69; --magenta:#C14894; --magenta-osc:#9A3574; --digital:#56ACDE; --digital-claro:#E6F3FB;
@@ -27,7 +28,7 @@ h2{margin:0;font-size:17px}
 header{background:var(--itm);border-bottom:3px solid var(--magenta);color:var(--blanco)}
 header .fila{max-width:1120px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
 .marca{display:flex;align-items:center;gap:12px;font-weight:700;font-size:17px}
-.mascota{width:40px;height:40px;border-radius:50%;border:2px dashed var(--digital);display:flex;align-items:center;justify-content:center;font-size:10px;flex:none}
+.mascota{width:40px;height:40px;flex:none;object-fit:contain}
 nav{display:flex;gap:8px;flex-grow:1}
 nav button{min-height:44px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--blanco)}
 nav button[aria-current="page"]{background:var(--blanco);color:var(--itm);font-weight:600}
@@ -86,7 +87,7 @@ td.titulo{max-width:320px}
 /* entrada */
 .entrada{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
 .entrada form{width:100%;max-width:420px;background:var(--blanco);border:1px solid var(--borde);border-top:5px solid var(--magenta);border-radius:14px;padding:32px;display:flex;flex-direction:column;gap:16px}
-.mascota-grande{align-self:center;width:112px;height:112px;border-radius:50%;border:2px dashed var(--digital);background:var(--digital-claro);color:var(--itm);font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center}
+.mascota-grande{align-self:center;width:112px;height:112px;object-fit:contain}
 @media (max-width:600px){.rejilla2{grid-template-columns:minmax(0,1fr)}h1{font-size:24px}}
 </style>
 </head>
@@ -95,7 +96,7 @@ td.titulo{max-width:320px}
 <!-- Entrar -->
 <div id="vista-entrada" class="entrada oculto">
   <form id="form-entrada" novalidate>
-    <div class="mascota-grande" role="img" aria-label="Espacio para la mascota de Coriot">mascota<br>(robot volador)</div>
+    <img class="mascota-grande" src="/subir/mascota.png" alt="Mascota de Coriot: un pequeño robot volador" width="112" height="112">
     <div>
       <div style="font-weight:700;font-size:20px;margin-bottom:6px">Coriot · Documentos del laboratorio</div>
       <p class="tenue" style="margin:0">Entra con tu cuenta de Coriot IA: el mismo correo y contraseña del chat (Open WebUI).</p>
@@ -112,7 +113,7 @@ td.titulo{max-width:320px}
 <div id="vista-app" class="oculto">
   <header>
     <div class="fila">
-      <div class="marca"><div class="mascota" role="img" aria-label="Espacio para la mascota de Coriot">mascota</div>Coriot · Documentos del laboratorio</div>
+      <div class="marca"><img class="mascota" src="/subir/mascota.png" alt="" width="40" height="40">Coriot · Documentos del laboratorio</div>
       <nav aria-label="Secciones">
         <button type="button" id="nav-subir" aria-current="page">Subir</button>
         <button type="button" id="nav-documentos">Mis documentos</button>
