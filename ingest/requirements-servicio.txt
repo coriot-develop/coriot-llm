@@ -1,0 +1,9 @@
+# torch y torchvision se instalan antes, en su versión solo CPU (ver Dockerfile.servicio)
+docling==2.152.0
+docling-core==2.108.0
+docling-ibm-models==4.0.4
+docling-parse==7.27.1
+transformers==5.24.0
+huggingface_hub==1.33.0
+numpy==2.5.5
+psycopg[binary]==3.3.9
