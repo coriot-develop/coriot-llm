@@ -34,12 +34,13 @@ class BaseFalsa:
     async def contar_en_revision(self, usuario):
         return sum(1 for s in self.subidas.values() if s["subido_por"] == usuario and s["estado"] == "revision")
 
-    async def crear_subida(self, nombre, ruta, h, usuario, estado, documento_id):
+    async def crear_subida(self, nombre, ruta, h, usuario, estado, documento_id, propuesta=None):
         i = self.siguiente
         self.siguiente += 1
         self.subidas[i] = {"id": i, "archivo_original": nombre, "ruta_temporal": ruta, "hash": h, "subido_por": usuario,
                            "fecha_subida": dt.datetime(2026, 11, 24, tzinfo=dt.timezone.utc), "estado": estado,
-                           "metadatos_propuestos": None, "metadatos": None, "documento_id": documento_id, "error": None}
+                           "metadatos_propuestos": propuesta, "metadatos": None, "documento_id": documento_id,
+                           "error": None}
         return dict(self.subidas[i])
 
     async def listar_subidas(self, usuario):
@@ -67,7 +68,7 @@ class BaseFalsa:
     async def confirmar(self, items, usuario, admin):
         self._comprobar([i for i, _ in items], usuario, admin, {"revision"})
         for i, m in items:
-            self.subidas[i].update(estado="en_cola", metadatos=m)
+            self.subidas[i].update(estado="en_cola", metadatos=subidas._con_version(m, self.subidas[i]["metadatos_propuestos"]))
         return len(items)
 
     async def descartar(self, subida_id, usuario, admin):
@@ -283,7 +284,7 @@ def test_confirmar_normaliza_y_pasa_a_la_cola(cliente, entorno):
     s = entorno["base"].subidas[i]
     assert s["estado"] == "en_cola"
     assert s["metadatos"] == {"titulo": "Sistema de bajo costo", "autores": "Juan Dorado", "idioma": "es",
-                              "tipo": "articulo", "anio": None, "proyecto": "ECSA-13"}
+                              "tipo": "articulo", "anio": None, "proyecto": "ECSA-13", "nota_cambios": None}
 
 
 def test_confirmar_exige_anio_y_proyecto_o_no_aplica(cliente, entorno):

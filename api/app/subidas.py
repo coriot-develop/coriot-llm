@@ -16,11 +16,12 @@ import time
 import unicodedata
 import uuid
 import zipfile
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from app import rag
@@ -33,6 +34,7 @@ MODELO_PROPUESTA = os.getenv("SUBIDAS_MODELO", "gemma4:12b")
 NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 RUTA_CLAVE_SESIONES = Path(os.getenv("SESIONES_CLAVE", "/run/secrets/sesiones_clave"))
 DIR_SUBIDAS = Path(os.getenv("DIR_SUBIDAS", "/home/coriot-ia/coriot_ia/data/subidas"))
+DIR_DOCUMENTOS = Path(os.getenv("DIR_DOCUMENTOS", "/home/coriot-ia/coriot_ia/data/documentos"))
 MAX_BYTES = int(os.getenv("SUBIDAS_MAX_MB", "50")) * 1024 * 1024
 MAX_EN_REVISION = int(os.getenv("SUBIDAS_MAX_LOTE", "20"))
 SESION_S = 8 * 3600
@@ -331,12 +333,13 @@ class Base:
                                (usuario,))
         return fila["n"]
 
-    async def crear_subida(self, nombre, ruta, h, usuario, estado, documento_id):
+    async def crear_subida(self, nombre, ruta, h, usuario, estado, documento_id, propuesta=None):
+        from psycopg.types.json import Jsonb
         return await self._uno(
-            "INSERT INTO subidas (archivo_original, ruta_temporal, hash_sha256, subido_por, estado, documento_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, archivo_original, subido_por, fecha_subida, estado,"
-            " metadatos_propuestos, metadatos, documento_id, error",
-            (nombre, ruta, h, usuario, estado, documento_id))
+            "INSERT INTO subidas (archivo_original, ruta_temporal, hash_sha256, subido_por, estado, documento_id,"
+            " metadatos_propuestos) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id, archivo_original, subido_por,"
+            " fecha_subida, estado, metadatos_propuestos, metadatos, documento_id, error",
+            (nombre, ruta, h, usuario, estado, documento_id, Jsonb(propuesta) if propuesta is not None else None))
 
     async def listar_subidas(self, usuario):
         return await self._todos(
@@ -367,7 +370,8 @@ class Base:
         """Bloquea las filas (FOR UPDATE) y comprueba que existan, sean de la persona (o admin) y su estado."""
         from psycopg.rows import dict_row
         cur = await con.cursor(row_factory=dict_row).execute(
-            "SELECT id, subido_por, estado, ruta_temporal FROM subidas WHERE id = ANY(%s) FOR UPDATE", (list(ids),))
+            "SELECT id, subido_por, estado, ruta_temporal, metadatos_propuestos FROM subidas"
+            " WHERE id = ANY(%s) FOR UPDATE", (list(ids),))
         filas = {f["id"]: f for f in await cur.fetchall()}
         for i in ids:
             f = filas.get(i)
@@ -383,8 +387,9 @@ class Base:
         from psycopg.types.json import Jsonb
         async with await self._con() as con:
             async with con.transaction():
-                await self._bloquear(con, [i for i, _ in items], usuario, admin, {"revision"})
+                filas = await self._bloquear(con, [i for i, _ in items], usuario, admin, {"revision"})
                 for i, m in items:
+                    m = _con_version(m, filas[i].get("metadatos_propuestos"))
                     await con.execute("UPDATE subidas SET estado = 'en_cola', metadatos = %s, confirmado_en = now(),"
                                       " actualizado = now() WHERE id = %s", (Jsonb(m), i))
         return len(items)
@@ -396,8 +401,113 @@ class Base:
                 await con.execute("DELETE FROM subidas WHERE id = %s", (subida_id,))
         return filas[subida_id]["ruta_temporal"]
 
+    # ------------------------------------------------------------ documentos ya ingeridos (parte 2)
+
+    async def listar_documentos(self, usuario):
+        return await self._todos(
+            "SELECT d.id, COALESCE(d.documento_padre_id, d.id) AS familia, d.titulo, d.autores, d.anio, d.tipo,"
+            " d.idioma, p.nombre AS proyecto, d.version, d.vigente, d.subido_por, d.fecha_subida, d.nota_cambios,"
+            " d.paginas FROM documentos d LEFT JOIN proyectos p ON p.id = d.proyecto_id"
+            " WHERE %(u)s::text IS NULL OR COALESCE(d.documento_padre_id, d.id) IN"
+            " (SELECT COALESCE(documento_padre_id, id) FROM documentos WHERE subido_por = %(u)s)"
+            " ORDER BY familia, d.version", {"u": usuario})
+
+    async def _familia(self, con, doc_id, usuario, admin):
+        """Bloquea todas las versiones de la familia de doc_id (de menor a mayor) y comprueba el permiso:
+        quien subió alguna de sus versiones, o el admin."""
+        from psycopg.rows import dict_row
+        cur = await con.cursor(row_factory=dict_row).execute(
+            "SELECT id, documento_padre_id, version, vigente, subido_por, ruta_archivo, nota_cambios FROM documentos"
+            " WHERE COALESCE(documento_padre_id, id) = (SELECT COALESCE(documento_padre_id, id) FROM documentos"
+            " WHERE id = %s) ORDER BY version FOR UPDATE", (doc_id,))
+        filas = await cur.fetchall()
+        if not filas:
+            raise ErrorSubida(404, f"El documento {doc_id} no existe")
+        if not admin and all(f["subido_por"] != usuario for f in filas):
+            raise ErrorSubida(403, "Solo quien subió el documento o el administrador pueden cambiarlo")
+        return filas
+
+    async def datos_para_version(self, doc_id, usuario, admin):
+        """Metadatos de la versión actual, para copiarlos en la nueva versión."""
+        async with await self._con() as con:
+            async with con.transaction():
+                filas = await self._familia(con, doc_id, usuario, admin)
+        actual = next((f for f in filas if f["vigente"]), filas[-1])
+        d = await self._uno("SELECT d.titulo, d.autores, d.anio, d.tipo, d.idioma, p.nombre AS proyecto"
+                            " FROM documentos d LEFT JOIN proyectos p ON p.id = d.proyecto_id WHERE d.id = %s",
+                            (actual["id"],))
+        return {**d, "version_de": filas[0]["id"], "version_anterior": actual["version"]}
+
+    async def corregir(self, doc_id, m, usuario, admin):
+        async with await self._con() as con:
+            async with con.transaction():
+                filas = await self._familia(con, doc_id, usuario, admin)
+                proyecto_id = None
+                if m["proyecto"]:
+                    await con.execute("INSERT INTO proyectos (nombre) VALUES (%s) ON CONFLICT (nombre) DO NOTHING",
+                                      (m["proyecto"],))
+                    cur = await con.execute("SELECT id FROM proyectos WHERE nombre = %s", (m["proyecto"],))
+                    proyecto_id = (await cur.fetchone())[0]
+                notas = next(f for f in filas if f["id"] == doc_id)["nota_cambios"]
+                if m["nota_cambios"]:
+                    linea = f"{date.today()} {usuario}: {m['nota_cambios']}"
+                    notas = f"{notas}\n{linea}" if notas else linea
+                await con.execute(
+                    "UPDATE documentos SET titulo = %s, autores = %s, anio = %s, tipo = %s, idioma = %s,"
+                    " proyecto_id = %s, nota_cambios = %s WHERE id = %s",
+                    (m["titulo"], m["autores"], m["anio"], m["tipo"], m["idioma"], proyecto_id, notas, doc_id))
+
+    async def retirar(self, doc_id, usuario, admin):
+        async with await self._con() as con:
+            async with con.transaction():
+                filas = await self._familia(con, doc_id, usuario, admin)
+                if not any(f["vigente"] for f in filas):
+                    raise ErrorSubida(409, "El documento ya está retirado")
+                await con.execute("UPDATE documentos SET vigente = false WHERE id = ANY(%s)", ([f["id"] for f in filas],))
+
+    async def restaurar(self, doc_id, usuario, admin):
+        async with await self._con() as con:
+            async with con.transaction():
+                filas = await self._familia(con, doc_id, usuario, admin)
+                if any(f["vigente"] for f in filas):
+                    raise ErrorSubida(409, "El documento ya está en el chat")
+                await con.execute("UPDATE documentos SET vigente = true WHERE id = %s", (filas[-1]["id"],))
+
+    async def borrar(self, doc_id, alcance, usuario, admin):
+        """Borra una versión o toda la familia (con sus ingestas y fragmentos, en cascada). Devuelve las rutas
+        de los archivos a borrar. Si se borra la vigente, vuelve la anterior; si se borra la raíz, la siguiente
+        versión pasa a ser la raíz."""
+        async with await self._con() as con:
+            async with con.transaction():
+                filas = await self._familia(con, doc_id, usuario, admin)
+                if alcance == "todas" or len(filas) == 1:
+                    ids = [f["id"] for f in filas]
+                    await con.execute("DELETE FROM documentos WHERE id = ANY(%s) AND documento_padre_id IS NOT NULL",
+                                      (ids,))
+                    await con.execute("DELETE FROM documentos WHERE id = %s", (filas[0]["id"],))
+                    borradas = filas
+                else:
+                    objetivo = next(f for f in filas if f["id"] == doc_id)
+                    resto = [f for f in filas if f["id"] != doc_id]
+                    if objetivo["documento_padre_id"] is None:
+                        await con.execute("UPDATE documentos SET documento_padre_id = NULL WHERE id = %s",
+                                          (resto[0]["id"],))
+                        await con.execute("UPDATE documentos SET documento_padre_id = %s WHERE id = ANY(%s)",
+                                          (resto[0]["id"], [f["id"] for f in resto[1:]]))
+                    await con.execute("DELETE FROM documentos WHERE id = %s", (doc_id,))
+                    if objetivo["vigente"]:
+                        await con.execute("UPDATE documentos SET vigente = true WHERE id = %s", (resto[-1]["id"],))
+                    borradas = [objetivo]
+        return [f["ruta_archivo"] for f in borradas if f["ruta_archivo"]]
+
 
 base = Base()
+
+
+def _con_version(m, propuesta):
+    """La familia de una nueva versión la fija el servidor al subir el archivo, nunca la página."""
+    version_de = (propuesta or {}).get("version_de")
+    return {**m, "version_de": version_de} if version_de else m
 
 
 def _publica(f):
@@ -413,10 +523,19 @@ def _publica(f):
 # ---------------------------------------------------------------- endpoints
 
 @router.post("/api/archivos")
-async def subir_archivo(archivo: UploadFile = File(...), sesion: Sesion = Depends(sesion_actual)):
+async def subir_archivo(archivo: UploadFile = File(...), version_de: int | None = Form(None),
+                        sesion: Sesion = Depends(sesion_actual)):
+    """Sube un archivo. Con `version_de` (id de un documento) es una nueva versión: copia sus metadatos
+    en vez de pedírselos a gemma."""
     if await base.contar_en_revision(sesion.correo) >= MAX_EN_REVISION:
         raise HTTPException(409, f"Tienes {MAX_EN_REVISION} documentos en revisión: confírmalos o descártalos "
                                  "antes de subir más")
+    copia = None
+    if version_de is not None:
+        try:
+            copia = await base.datos_para_version(version_de, sesion.correo, sesion.admin)
+        except ErrorSubida as e:
+            raise HTTPException(e.codigo, e.mensaje)
     DIR_SUBIDAS.mkdir(parents=True, exist_ok=True)
     tmp = DIR_SUBIDAS / f"tmp-{uuid.uuid4().hex}"
     destino = None
@@ -446,8 +565,9 @@ async def subir_archivo(archivo: UploadFile = File(...), sesion: Sesion = Depend
         else:
             destino = DIR_SUBIDAS / f"{uuid.uuid4().hex}.{formato}"
             tmp.rename(destino)
-            fila = await base.crear_subida(nombre, str(destino), huella, sesion.correo, "revision", None)
-            lanzar_propuesta(fila["id"])
+            fila = await base.crear_subida(nombre, str(destino), huella, sesion.correo, "revision", None, copia)
+            if copia is None:
+                lanzar_propuesta(fila["id"])
     except BaseException:
         tmp.unlink(missing_ok=True)
         if destino is not None:
@@ -479,6 +599,7 @@ class Metadatos(BaseModel):
     tipo: Annotated[str, Field(min_length=1, max_length=40)]
     anio: Literal["no_aplica"] | Annotated[int, Field(ge=1900, le=2100)]
     proyecto: Literal["no_aplica"] | Annotated[str, Field(min_length=1, max_length=200)]
+    nota_cambios: str | None = Field(default=None, max_length=500)
 
 
 class Item(BaseModel):
@@ -497,7 +618,8 @@ def _metadatos_finales(m):
     if not tipo or not titulo or (m.proyecto != "no_aplica" and not proyecto):
         raise HTTPException(422, "Título, tipo y proyecto no pueden quedar vacíos (usa «no aplica» si corresponde)")
     return {"titulo": titulo, "autores": _espacios(m.autores) or None, "idioma": m.idioma, "tipo": tipo,
-            "anio": None if m.anio == "no_aplica" else m.anio, "proyecto": proyecto}
+            "anio": None if m.anio == "no_aplica" else m.anio, "proyecto": proyecto,
+            "nota_cambios": _espacios(m.nota_cambios) or None}
 
 
 @router.post("/api/confirmar")
@@ -523,3 +645,76 @@ async def descartar(subida_id: int, sesion: Sesion = Depends(sesion_actual)):
         ruta.unlink(missing_ok=True)
     log.info("subir descartar usuario=%s id=%s", sesion.correo, subida_id)
     return {"descartada": subida_id}
+
+
+# ---------------------------------------------------------------- documentos ya ingeridos (parte 2)
+
+def _iso(v):
+    return v.isoformat() if v else None
+
+
+def _familias(filas):
+    """Agrupa las versiones por familia; cada documento se muestra con su versión vigente (o la última)."""
+    grupos = {}
+    for f in filas:
+        grupos.setdefault(f["familia"], []).append(f)
+    salida = []
+    for vs in grupos.values():
+        actual = next((v for v in vs if v["vigente"]), vs[-1])
+        salida.append({
+            "id": actual["id"], "titulo": actual["titulo"], "autores": actual["autores"], "anio": actual["anio"],
+            "tipo": actual["tipo"], "idioma": actual["idioma"], "proyecto": actual["proyecto"],
+            "version": actual["version"], "paginas": actual.get("paginas"),
+            "estado": "en_chat" if actual["vigente"] else "retirado",
+            "versiones": [{"id": v["id"], "version": v["version"], "vigente": v["vigente"],
+                           "subido_por": v["subido_por"], "fecha_subida": _iso(v.get("fecha_subida")),
+                           "nota_cambios": v["nota_cambios"]} for v in vs],
+        })
+    return sorted(salida, key=lambda d: d["titulo"].lower())
+
+
+async def _accion(funcion, *args):
+    try:
+        return await funcion(*args)
+    except ErrorSubida as e:
+        raise HTTPException(e.codigo, e.mensaje)
+
+
+@router.get("/api/documentos")
+async def listar_documentos(todos: bool = False, sesion: Sesion = Depends(sesion_actual)):
+    filas = await base.listar_documentos(None if (todos and sesion.admin) else sesion.correo)
+    return {"documentos": _familias(filas)}
+
+
+@router.patch("/api/documentos/{doc_id}")
+async def corregir_documento(doc_id: int, datos: Metadatos, sesion: Sesion = Depends(sesion_actual)):
+    """Corrige los metadatos (sin reprocesar: el chat lee el título en cada consulta). La nota se añade al historial."""
+    await _accion(base.corregir, doc_id, _metadatos_finales(datos), sesion.correo, sesion.admin)
+    log.info("subir corregir usuario=%s documento=%s", sesion.correo, doc_id)
+    return {"corregido": doc_id}
+
+
+@router.post("/api/documentos/{doc_id}/retirar")
+async def retirar_documento(doc_id: int, sesion: Sesion = Depends(sesion_actual)):
+    await _accion(base.retirar, doc_id, sesion.correo, sesion.admin)
+    log.info("subir retirar usuario=%s documento=%s", sesion.correo, doc_id)
+    return {"retirado": doc_id}
+
+
+@router.post("/api/documentos/{doc_id}/restaurar")
+async def restaurar_documento(doc_id: int, sesion: Sesion = Depends(sesion_actual)):
+    await _accion(base.restaurar, doc_id, sesion.correo, sesion.admin)
+    log.info("subir restaurar usuario=%s documento=%s", sesion.correo, doc_id)
+    return {"restaurado": doc_id}
+
+
+@router.delete("/api/documentos/{doc_id}")
+async def borrar_documento(doc_id: int, alcance: Literal["version", "todas"],
+                           sesion: Sesion = Depends(sesion_actual)):
+    """Borra definitivamente una versión o todas (con sus fragmentos y archivos). No se puede deshacer."""
+    rutas = await _accion(base.borrar, doc_id, alcance, sesion.correo, sesion.admin)
+    for r in map(Path, rutas):
+        if r.parent == DIR_DOCUMENTOS:  # nunca borra fuera del almacén de originales
+            r.unlink(missing_ok=True)
+    log.info("subir borrar usuario=%s documento=%s alcance=%s archivos=%s", sesion.correo, doc_id, alcance, len(rutas))
+    return {"borrado": doc_id, "alcance": alcance, "archivos": len(rutas)}
