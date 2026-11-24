@@ -22,6 +22,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app import rag
@@ -718,3 +719,23 @@ async def borrar_documento(doc_id: int, alcance: Literal["version", "todas"],
             r.unlink(missing_ok=True)
     log.info("subir borrar usuario=%s documento=%s alcance=%s archivos=%s", sesion.correo, doc_id, alcance, len(rutas))
     return {"borrado": doc_id, "alcance": alcance, "archivos": len(rutas)}
+
+
+# ---------------------------------------------------------------- la página (parte 3)
+
+PAGINA = Path(__file__).with_name("pagina_subir.html")
+CABECERAS_PAGINA = {
+    # Todo (HTML, estilos y código) va en el mismo archivo y solo habla con esta misma API.
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';"
+                               " img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none';"
+                               " form-action 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Cache-Control": "no-cache",
+}
+
+
+@router.get("", include_in_schema=False)
+@router.get("/", include_in_schema=False)
+async def pagina():
+    return HTMLResponse(PAGINA.read_text(encoding="utf-8"), headers=CABECERAS_PAGINA)

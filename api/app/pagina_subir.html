@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coriot · Documentos del laboratorio</title>
+<style>
+:root{
+  --itm:#102D69; --magenta:#C14894; --magenta-osc:#9A3574; --digital:#56ACDE; --digital-claro:#E6F3FB;
+  --tinta:#2F2F2F; --tenue:#5A5A5A; --fondo:#F5F6F8; --blanco:#FFFFFF; --borde:#E2E1DC; --campo:#C9C8C1;
+  --aviso:#FFF4D6; --aviso-borde:#E9B949; --aviso-txt:#5E3A00; --aviso-campo:#FFFBEF;
+  --ok:#E3F3E8; --ok-txt:#1A5C33; --error:#A1261B; --error-claro:#FBEAE8; --gris:#ECECE8;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45}
+a{color:var(--magenta)}a:hover{color:var(--magenta-osc)}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+h1{margin:0 0 6px;font-size:28px}
+h2{margin:0;font-size:17px}
+.oculto{display:none!important}
+.contenedor{max-width:1120px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:20px}
+.tenue{color:var(--tenue)}
+.pequeno{font-size:13px}
+/* cabecera */
+header{background:var(--itm);border-bottom:3px solid var(--magenta);color:var(--blanco)}
+header .fila{max-width:1120px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.marca{display:flex;align-items:center;gap:12px;font-weight:700;font-size:17px}
+.mascota{width:40px;height:40px;border-radius:50%;border:2px dashed var(--digital);display:flex;align-items:center;justify-content:center;font-size:10px;flex:none}
+nav{display:flex;gap:8px;flex-grow:1}
+nav button{min-height:44px;padding:0 14px;border-radius:8px;border:0;background:transparent;color:var(--blanco)}
+nav button[aria-current="page"]{background:var(--blanco);color:var(--itm);font-weight:600}
+.usuario{display:flex;align-items:center;gap:8px;font-size:14px}
+.usuario button{min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--blanco);text-decoration:underline}
+/* controles */
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--campo);background:var(--blanco);color:var(--tinta)}
+.btn-primario{border:0;background:var(--itm);color:var(--blanco);font-weight:600}
+.btn-primario:disabled{background:#D9D8D2;color:var(--tenue)}
+.btn-contorno{border:1px solid var(--itm);color:var(--itm);font-weight:600;background:var(--blanco)}
+.btn-peligro{border:0;background:var(--error);color:var(--blanco);font-weight:600}
+.btn-retirar{border:1px solid #E3B3AD;color:var(--error);background:var(--blanco)}
+.campo{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500;min-width:0}
+.campo input,.campo select{min-height:44px;padding:0 12px;border:1px solid var(--campo);border-radius:8px;background:var(--blanco);color:var(--tinta);width:100%}
+.campo .nota{font-weight:400;font-size:13px}
+.campo.sugerido input{border-color:var(--digital);background:var(--digital-claro)}
+.campo.falta input{border:2px solid var(--aviso-borde);background:var(--aviso-campo)}
+.nota.sugerido{color:var(--itm)}
+.nota.falta{color:#7A4B00}
+.nota.nuevo{color:var(--magenta-osc)}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:400;min-height:32px}
+.check input{width:18px;height:18px}
+.rejilla2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.acciones{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+/* paneles */
+.panel{background:var(--blanco);border:1px solid var(--borde);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.aviso{background:var(--aviso);border:1px solid #F0D28A;border-radius:12px;padding:14px 18px;color:var(--aviso-txt)}
+.aviso-ok{background:var(--ok);border:1px solid #A9D7B8;border-radius:12px;padding:14px 18px;color:var(--ok-txt);display:flex;justify-content:space-between;gap:12px;align-items:center}
+.aviso-error{background:var(--error-claro);border:1px solid #E3B3AD;border-radius:12px;padding:14px 18px;color:var(--error)}
+.zona{border:2px dashed var(--digital);background:var(--blanco);border-radius:12px;padding:28px 16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:16px;text-align:center}
+.zona.encima{background:var(--digital-claro)}
+.lote{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+.tarjetas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:16px}
+.tarjeta{background:var(--blanco);border:1px solid var(--borde);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.tarjeta.con-avisos{border:2px solid var(--aviso-borde)}
+.cabeza{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.cabeza strong{overflow-wrap:anywhere}
+.etiqueta{font-size:13px;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.e-aviso{background:var(--aviso);color:var(--aviso-txt)}
+.e-ok{background:var(--ok);color:var(--ok-txt)}
+.e-gris{background:var(--gris);color:var(--tinta)}
+.e-azul{background:var(--digital-claro);color:var(--itm)}
+.e-error{background:var(--error-claro);color:var(--error)}
+.esqueleto{height:44px;border-radius:8px;background:#EFEFEB}
+.pie{position:sticky;bottom:0;background:var(--blanco);border:1px solid var(--borde);border-radius:12px;padding:14px 18px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;box-shadow:0 -4px 12px rgba(16,45,105,.06)}
+.tabla-caja{overflow-x:auto}
+table{width:100%;min-width:860px;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;padding:10px 8px;border-bottom:1px solid var(--borde)}
+td{padding:8px;border-bottom:1px solid #EFEFEB;vertical-align:top}
+td.titulo{max-width:320px}
+.lista{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
+.lista li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.selector{display:flex;border:1px solid var(--campo);border-radius:8px;overflow:hidden}
+.selector button{min-height:44px;padding:0 16px;border:0;background:var(--blanco);color:var(--tinta)}
+.selector button[aria-pressed="true"]{background:var(--itm);color:var(--blanco);font-weight:600}
+/* entrada */
+.entrada{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
+.entrada form{width:100%;max-width:420px;background:var(--blanco);border:1px solid var(--borde);border-top:5px solid var(--magenta);border-radius:14px;padding:32px;display:flex;flex-direction:column;gap:16px}
+.mascota-grande{align-self:center;width:112px;height:112px;border-radius:50%;border:2px dashed var(--digital);background:var(--digital-claro);color:var(--itm);font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center}
+@media (max-width:600px){.rejilla2{grid-template-columns:minmax(0,1fr)}h1{font-size:24px}}
+</style>
+</head>
+<body>
+
+<!-- Entrar -->
+<div id="vista-entrada" class="entrada oculto">
+  <form id="form-entrada" novalidate>
+    <div class="mascota-grande" role="img" aria-label="Espacio para la mascota de Coriot">mascota<br>(robot volador)</div>
+    <div>
+      <div style="font-weight:700;font-size:20px;margin-bottom:6px">Coriot · Documentos del laboratorio</div>
+      <p class="tenue" style="margin:0">Entra con tu cuenta de Coriot IA: el mismo correo y contraseña del chat (Open WebUI).</p>
+    </div>
+    <label class="campo">Correo<input id="correo" type="email" autocomplete="username" required></label>
+    <label class="campo">Contraseña<input id="contrasena" type="password" autocomplete="current-password" required></label>
+    <p id="error-entrada" role="alert" style="margin:0;font-size:14px;color:var(--error)"></p>
+    <button id="btn-entrar" class="btn btn-primario" type="submit">Entrar</button>
+    <p class="tenue pequeno" style="margin:0">La sesión dura 8 horas. La contraseña no se guarda en esta página.</p>
+  </form>
+</div>
+
+<!-- Aplicación -->
+<div id="vista-app" class="oculto">
+  <header>
+    <div class="fila">
+      <div class="marca"><div class="mascota" role="img" aria-label="Espacio para la mascota de Coriot">mascota</div>Coriot · Documentos del laboratorio</div>
+      <nav aria-label="Secciones">
+        <button type="button" id="nav-subir" aria-current="page">Subir</button>
+        <button type="button" id="nav-documentos">Mis documentos</button>
+      </nav>
+      <div class="usuario"><span id="nombre-usuario"></span><button type="button" id="btn-salir">Salir</button></div>
+    </div>
+  </header>
+
+  <main class="contenedor">
+    <div id="avisos-globales" aria-live="polite" style="display:flex;flex-direction:column;gap:10px"></div>
+
+    <!-- Subir -->
+    <section id="seccion-subir" style="display:flex;flex-direction:column;gap:20px">
+      <div>
+        <h1>Subir documentos</h1>
+        <p class="tenue" style="margin:0" id="texto-limites">PDF o Word (.docx). Revisa los datos propuestos antes de confirmar.</p>
+      </div>
+      <div id="zona" class="zona">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#102D69" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
+        <span>Arrastra aquí los archivos o</span>
+        <label class="btn btn-contorno" style="display:inline-flex;align-items:center">Elegir archivos
+          <input id="entrada-archivos" type="file" multiple accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="oculto">
+        </label>
+      </div>
+      <p id="estado-subida" class="tenue" aria-live="polite" style="margin:0"></p>
+
+      <div id="aviso-faltan" class="aviso oculto" role="status"></div>
+
+      <section id="panel-lote" class="panel oculto" aria-labelledby="titulo-lote">
+        <div>
+          <h2 id="titulo-lote">Datos del lote</h2>
+          <p class="tenue pequeno" style="margin:4px 0 0">Se copian a los documentos de este lote donde el campo esté vacío (y en el tipo, donde siga la sugerencia sin revisar).</p>
+        </div>
+        <p class="pequeno" style="margin:0;color:var(--aviso-txt);background:var(--aviso);border-radius:8px;padding:10px 12px"><strong>Atención:</strong> se aplican a <strong>todos</strong> los documentos subidos en este lote. Si algunos son de otro proyecto, tipo o año, súbelos en otra tanda o corrígelos a mano en su tarjeta.</p>
+        <div class="lote">
+          <label class="campo">Proyecto<input id="lote-proyecto" list="lista-proyectos" autocomplete="off"></label>
+          <label class="campo">Tipo<input id="lote-tipo" list="lista-tipos" autocomplete="off"></label>
+          <label class="campo">Año<input id="lote-anio" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+          <button type="button" id="btn-aplicar" class="btn btn-primario">Aplicar a todos</button>
+        </div>
+      </section>
+
+      <div id="tarjetas" class="tarjetas"></div>
+
+      <div id="pie" class="pie oculto">
+        <div id="resumen" class="pequeno"></div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <span id="motivo-pie" class="pequeno" style="color:#7A4B00"></span>
+          <button type="button" id="btn-confirmar-todos" class="btn btn-primario" disabled>Confirmar todos</button>
+        </div>
+      </div>
+
+      <section class="panel" aria-labelledby="titulo-recientes">
+        <h2 id="titulo-recientes">Mis subidas recientes</h2>
+        <ul id="lista-recientes" class="lista"></ul>
+      </section>
+    </section>
+
+    <!-- Mis documentos -->
+    <section id="seccion-documentos" class="oculto" style="display:flex;flex-direction:column;gap:20px">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+        <h1 id="titulo-documentos">Mis documentos</h1>
+        <div id="selector-todos" class="selector oculto" role="group" aria-label="Qué documentos ver">
+          <button type="button" id="ver-mios" aria-pressed="true">Míos</button>
+          <button type="button" id="ver-todos" aria-pressed="false">Todos (admin)</button>
+        </div>
+      </div>
+      <section id="panel-proceso" class="panel oculto" aria-labelledby="titulo-proceso">
+        <h2 id="titulo-proceso">En proceso</h2>
+        <ul id="lista-proceso" class="lista"></ul>
+      </section>
+      <section class="panel" aria-labelledby="titulo-tabla">
+        <h2 id="titulo-tabla">Documentos en la base</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+          <label class="campo" style="flex:1 1 320px">Buscar por título o proyecto
+            <input id="buscar" type="search" autocomplete="off" placeholder="Escribe parte del título o del proyecto">
+          </label>
+          <span id="conteo-documentos" class="tenue pequeno" aria-live="polite" style="padding-bottom:12px"></span>
+        </div>
+        <div class="tabla-caja">
+          <table>
+            <thead><tr><th>Título</th><th>Proyecto</th><th>Tipo</th><th>Año</th><th>Versión</th><th>Estado</th><th>Acciones</th></tr></thead>
+            <tbody id="cuerpo-tabla"></tbody>
+          </table>
+        </div>
+        <p id="sin-documentos" class="tenue oculto" style="margin:0">Todavía no hay documentos.</p>
+      </section>
+      <div id="panel-accion"></div>
+    </section>
+  </main>
+</div>
+
+<datalist id="lista-proyectos"></datalist>
+<datalist id="lista-tipos"></datalist>
+
+<script>
+"use strict";
+// Toda la información de la base se inserta con textContent (nunca como HTML).
+const E = {
+  revision: "En revisión", en_cola: "En cola", procesando: "Procesando", listo: "Listo",
+  repetido: "Repetido", error: "Error",
+};
+const estado = {
+  usuario: null, sugerencias: {proyectos: [], tipos: []}, limites: {max_mb: 50, max_lote: 20},
+  subidas: [], borradores: {}, firma: "", documentos: [], verTodos: false, vista: "subir",
+  listos: new Set(), primeraCarga: true, temporizador: null,
+};
+
+const $ = (id) => document.getElementById(id);
+function el(etiqueta, atributos = {}, hijos = []) {
+  const n = document.createElement(etiqueta);
+  for (const [k, v] of Object.entries(atributos)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "texto") n.textContent = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "clase") n.className = v;
+    else if (v === true) n.setAttribute(k, "");
+    else n.setAttribute(k, v);
+  }
+  for (const h of [].concat(hijos)) if (h) n.append(h);
+  return n;
+}
+
+async function api(metodo, ruta, cuerpo) {
+  const op = {method: metodo, headers: {}, credentials: "same-origin"};
+  if (cuerpo instanceof FormData) op.body = cuerpo;
+  else if (cuerpo !== undefined) { op.headers["Content-Type"] = "application/json"; op.body = JSON.stringify(cuerpo); }
+  const r = await fetch("/subir/api" + ruta, op);
+  let d = {};
+  try { d = await r.json(); } catch (e) { /* sin cuerpo */ }
+  if (r.status === 401 && ruta !== "/login") { mostrarEntrada(); throw new Error("Tu sesión terminó: vuelve a entrar."); }
+  if (!r.ok) {
+    let m = d.detail;
+    if (Array.isArray(m)) m = m.map((x) => (x.loc ? x.loc.slice(-1)[0] + ": " : "") + x.msg).join("; ");
+    throw new Error(m || ("Error " + r.status));
+  }
+  return d;
+}
+
+function avisar(texto, tipo = "ok") {
+  const caja = $("avisos-globales");
+  const clase = tipo === "ok" ? "aviso-ok" : tipo === "error" ? "aviso-error" : "aviso";
+  const n = el("div", {clase, role: tipo === "error" ? "alert" : "status"}, [el("span", {texto})]);
+  const cerrar = el("button", {type: "button", clase: "btn", "aria-label": "Cerrar aviso", texto: "×",
+    onclick: () => n.remove(), style: "min-width:44px;background:transparent;border:0"});
+  if (tipo === "ok") n.append(cerrar);
+  caja.prepend(n);
+  if (tipo !== "error") setTimeout(() => n.remove(), 15000);
+}
+
+// ------------------------------------------------------------------ entrada y salida
+function mostrarEntrada() {
+  clearTimeout(estado.temporizador);
+  $("vista-app").classList.add("oculto");
+  $("vista-entrada").classList.remove("oculto");
+  $("correo").focus();
+}
+
+$("form-entrada").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("error-entrada").textContent = "";
+  $("btn-entrar").disabled = true;
+  try {
+    await api("POST", "/login", {correo: $("correo").value.trim(), contrasena: $("contrasena").value});
+    $("contrasena").value = "";
+    await iniciar();
+  } catch (e) {
+    $("error-entrada").textContent = e.message;
+  } finally {
+    $("btn-entrar").disabled = false;
+  }
+});
+
+$("btn-salir").addEventListener("click", async () => {
+  try { await api("POST", "/logout"); } catch (e) { /* da igual */ }
+  estado.usuario = null; estado.borradores = {}; estado.firma = "";
+  mostrarEntrada();
+});
+
+async function iniciar() {
+  await cargarSubidas();
+  $("vista-entrada").classList.add("oculto");
+  $("vista-app").classList.remove("oculto");
+  $("nombre-usuario").textContent = `${estado.usuario.nombre} · Rol: ${estado.usuario.admin ? "admin" : "usuario"}`;
+  $("selector-todos").classList.toggle("oculto", !estado.usuario.admin);
+  $("texto-limites").textContent = `PDF o Word (.docx), hasta ${estado.limites.max_mb} MB cada uno y ${estado.limites.max_lote} por lote. Revisa los datos propuestos antes de confirmar.`;
+  mostrarVista(estado.vista);
+  programarSondeo();
+}
+
+// ------------------------------------------------------------------ datos
+async function cargarSubidas() {
+  const d = await api("GET", "/subidas");
+  estado.usuario = d.usuario;
+  estado.sugerencias = d.sugerencias;
+  estado.limites = d.limites;
+  for (const s of d.subidas) {
+    if (s.estado === "listo" && !estado.listos.has(s.id)) {
+      if (!estado.primeraCarga) avisar(`Listo: «${(s.metadatos && s.metadatos.titulo) || s.archivo}» ya se puede consultar en el chat.`);
+      estado.listos.add(s.id);
+    }
+  }
+  estado.primeraCarga = false;
+  estado.subidas = d.subidas;
+  llenarListas();
+  const firma = d.subidas.map((s) => `${s.id}:${s.estado}:${s.propuesta ? 1 : 0}`).join("|");
+  if (firma !== estado.firma) { estado.firma = firma; dibujarSubir(); dibujarProceso(); }
+}
+
+function llenarListas() {
+  for (const [id, valores] of [["lista-proyectos", estado.sugerencias.proyectos], ["lista-tipos", estado.sugerencias.tipos]]) {
+    const dl = $(id);
+    dl.replaceChildren(...valores.map((v) => el("option", {value: v})));
+  }
+}
+
+function programarSondeo() {
+  clearTimeout(estado.temporizador);
+  const activo = estado.subidas.some((s) => (s.estado === "revision" && !s.propuesta) || s.estado === "en_cola" || s.estado === "procesando");
+  estado.temporizador = setTimeout(async () => {
+    try { await cargarSubidas(); } catch (e) { return; }
+    programarSondeo();
+  }, activo ? 3000 : 15000);
+}
+
+// ------------------------------------------------------------------ borradores y avisos
+function nuevoBorrador(s) {
+  const p = s.propuesta || {};
+  const copia = !!p.version_de;
+  return {
+    titulo: p.titulo || "", autores: p.autores || "", idioma: p.idioma || "", tipo: p.tipo || "",
+    anio: p.anio ? String(p.anio) : "", anioNA: copia && !p.anio,
+    proyecto: p.proyecto || "", proyectoNA: copia && !p.proyecto,
+    nota: "", tipoSugerido: !!p.tipo && !copia,
+  };
+}
+
+function avisosDe(b) {
+  const f = [];
+  if (!b.titulo.trim()) f.push("titulo");
+  if (!b.idioma) f.push("idioma");
+  if (!b.tipo.trim()) f.push("tipo");
+  const anio = Number(b.anio);
+  if (!b.anioNA && !(Number.isInteger(anio) && anio >= 1900 && anio <= 2100)) f.push("anio");
+  if (!b.proyectoNA && !b.proyecto.trim()) f.push("proyecto");
+  return f;
+}
+
+const NOMBRES = {titulo: "título", idioma: "idioma", tipo: "tipo", anio: "año", proyecto: "proyecto"};
+const enLista = (v, lista) => lista.some((x) => x.toLowerCase() === v.trim().toLowerCase());
+
+function metadatosDe(b) {
+  return {
+    titulo: b.titulo.trim(), autores: b.autores.trim(), idioma: b.idioma, tipo: b.tipo.trim(),
+    anio: b.anioNA ? "no_aplica" : Number(b.anio), proyecto: b.proyectoNA ? "no_aplica" : b.proyecto.trim(),
+    nota_cambios: b.nota.trim() || null,
+  };
+}
+
+// ------------------------------------------------------------------ vista Subir
+const enRevision = () => estado.subidas.filter((s) => s.estado === "revision" || s.estado === "repetido" || (s.estado === "error" && !s.metadatos));
+const analizando = (s) => s.estado === "revision" && !s.propuesta;
+
+function dibujarSubir() {
+  const cont = $("tarjetas");
+  const visibles = enRevision();
+  for (const s of visibles) if (s.estado === "revision" && s.propuesta && !estado.borradores[s.id]) estado.borradores[s.id] = nuevoBorrador(s);
+  cont.replaceChildren(...visibles.map(tarjeta));
+  const revisables = visibles.filter((s) => s.estado === "revision");
+  $("panel-lote").classList.toggle("oculto", revisables.length < 2);
+  dibujarRecientes();
+  actualizarResumen();
+}
+
+function campoTexto(etiqueta, b, clave, extra = {}) {
+  const input = el("input", {value: b[clave], list: extra.lista, inputmode: extra.inputmode, maxlength: extra.maxlength, autocomplete: "off"});
+  const nota = el("span", {clase: "nota"});
+  const label = el("label", {clase: "campo"}, [etiqueta, nota, input]);
+  label.dataset.clave = clave;
+  input.addEventListener("input", () => {
+    b[clave] = input.value;
+    if (clave === "tipo") b.tipoSugerido = false;
+    extra.alCambiar && extra.alCambiar();
+  });
+  return label;
+}
+
+function tarjeta(s) {
+  const t = el("article", {clase: "tarjeta"});
+  const etiqueta = el("span", {clase: "etiqueta"});
+  t.append(el("div", {clase: "cabeza"}, [el("strong", {texto: s.archivo}), etiqueta]));
+
+  if (s.estado === "repetido") {
+    etiqueta.className = "etiqueta e-gris"; etiqueta.textContent = "Repetido";
+    t.append(el("p", {style: "margin:0", texto: s.titulo_documento
+      ? `Este archivo ya está en la base como «${s.titulo_documento}». No se procesará de nuevo.`
+      : "Este archivo ya está subido y pendiente de procesar. No se procesará dos veces."}));
+    if (s.titulo_documento) t.append(el("p", {clase: "tenue pequeno", style: "margin:0", texto: "Si es una versión corregida, súbelo desde «Mis documentos › Nueva versión»."}));
+    t.append(el("div", {clase: "acciones"}, [el("button", {type: "button", clase: "btn", texto: "Quitar", onclick: () => descartar(s.id)})]));
+    return t;
+  }
+  if (s.estado === "error") {
+    etiqueta.className = "etiqueta e-error"; etiqueta.textContent = "Error";
+    t.append(el("p", {style: "margin:0", texto: s.error || "No se pudo procesar."}));
+    t.append(el("div", {clase: "acciones"}, [el("button", {type: "button", clase: "btn", texto: "Quitar", onclick: () => descartar(s.id)})]));
+    return t;
+  }
+  if (analizando(s)) {
+    etiqueta.className = "etiqueta e-azul"; etiqueta.textContent = "Analizando…";
+    t.append(el("p", {clase: "tenue pequeno", style: "margin:0", texto: "Gemma está leyendo la primera página para proponer los datos (unos segundos; espera su turno si el chat está ocupado)."}));
+    t.append(el("div", {"aria-hidden": "true", style: "display:flex;flex-direction:column;gap:10px"},
+      [el("div", {clase: "esqueleto"}), el("div", {clase: "esqueleto"})]));
+    return t;
+  }
+
+  const b = estado.borradores[s.id];
+  const p = s.propuesta || {};
+  const refrescar = () => { pintarAvisos(t, b); actualizarResumen(); };
+  if (p.version_de) t.append(el("p", {clase: "pequeno", style: "margin:0;color:var(--itm)", texto: `Nueva versión de «${p.titulo}» (la actual es la v${p.version_anterior}). Cambia solo lo que sea distinto.`}));
+  if (p.error) t.append(el("p", {clase: "pequeno", style: "margin:0;color:#7A4B00", texto: p.error}));
+
+  t.append(campoTexto("Título", b, "titulo", {alCambiar: refrescar}));
+  t.append(campoTexto("Autores", b, "autores", {alCambiar: refrescar}));
+  const idioma = el("select", {}, [el("option", {value: "", texto: "Elige…"}), el("option", {value: "es", texto: "Español (es)"}), el("option", {value: "en", texto: "Inglés (en)"})]);
+  idioma.value = b.idioma;
+  idioma.addEventListener("change", () => { b.idioma = idioma.value; refrescar(); });
+  const lIdioma = el("label", {clase: "campo"}, ["Idioma", el("span", {clase: "nota"}), idioma]);
+  lIdioma.dataset.clave = "idioma";
+
+  const anio = campoTexto("Año", b, "anio", {inputmode: "numeric", maxlength: "4", alCambiar: refrescar});
+  const proyecto = campoTexto("Proyecto", b, "proyecto", {lista: "lista-proyectos", alCambiar: refrescar});
+  const caja = (campo, clave) => {
+    const c = el("input", {type: "checkbox"});
+    c.checked = b[clave];
+    c.addEventListener("change", () => { b[clave] = c.checked; refrescar(); });
+    return el("div", {style: "display:flex;flex-direction:column;gap:6px;min-width:0"}, [campo, el("label", {clase: "check"}, [c, "No aplica"])]);
+  };
+  t.append(el("div", {clase: "rejilla2"}, [lIdioma, campoTexto("Tipo", b, "tipo", {lista: "lista-tipos", alCambiar: refrescar}),
+    caja(anio, "anioNA"), caja(proyecto, "proyectoNA")]));
+  if (p.version_de) t.append(campoTexto("Nota de cambios (opcional)", b, "nota", {}));
+
+  const confirmar = el("button", {type: "button", clase: "btn btn-primario", texto: "Confirmar", onclick: () => confirmarVarios([s.id])});
+  confirmar.dataset.rol = "confirmar";
+  t.append(el("div", {clase: "acciones"}, [el("button", {type: "button", clase: "btn", texto: "Descartar", onclick: () => descartar(s.id)}), confirmar]));
+  pintarAvisos(t, b);
+  return t;
+}
+
+function pintarAvisos(t, b) {
+  const faltan = avisosDe(b);
+  t.classList.toggle("con-avisos", faltan.length > 0);
+  const etiqueta = t.querySelector(".etiqueta");
+  etiqueta.className = "etiqueta " + (faltan.length ? "e-aviso" : "e-ok");
+  etiqueta.textContent = faltan.length ? `${faltan.length} aviso${faltan.length > 1 ? "s" : ""}` : "Listo para confirmar";
+  for (const label of t.querySelectorAll("label.campo[data-clave]")) {
+    const clave = label.dataset.clave;
+    const nota = label.querySelector(".nota");
+    label.classList.remove("falta", "sugerido");
+    nota.className = "nota"; nota.textContent = "";
+    const valor = String(b[clave] ?? "").trim();
+    if (faltan.includes(clave)) {
+      label.classList.add("falta"); nota.classList.add("falta");
+      nota.textContent = clave === "anio" || clave === "proyecto" ? "no detectado" : "falta";
+    } else if (clave === "tipo" && b.tipoSugerido) {
+      label.classList.add("sugerido"); nota.classList.add("sugerido"); nota.textContent = "sugerido · revisa";
+    } else if (clave === "tipo" && valor && !enLista(valor, estado.sugerencias.tipos)) {
+      nota.classList.add("nuevo"); nota.textContent = "tipo nuevo";
+    } else if (clave === "proyecto" && valor && !b.proyectoNA && !enLista(valor, estado.sugerencias.proyectos)) {
+      nota.classList.add("nuevo"); nota.textContent = "proyecto nuevo";
+    }
+    const input = label.querySelector("input");
+    if (input && (clave === "anio" || clave === "proyecto")) input.disabled = b[clave + "NA"];
+  }
+  t.querySelector('[data-rol="confirmar"]').disabled = faltan.length > 0;
+}
+
+function actualizarResumen() {
+  const visibles = enRevision();
+  const rev = visibles.filter((s) => s.estado === "revision");
+  const listos = rev.filter((s) => s.propuesta && avisosDe(estado.borradores[s.id]).length === 0);
+  const conAvisos = rev.filter((s) => s.propuesta && avisosDe(estado.borradores[s.id]).length > 0);
+  const analiz = rev.filter(analizando);
+  const repetidos = visibles.filter((s) => s.estado !== "revision");
+  $("pie").classList.toggle("oculto", visibles.length === 0);
+  const partes = [];
+  if (listos.length) partes.push(`${listos.length} listo${listos.length > 1 ? "s" : ""}`);
+  if (conAvisos.length) partes.push(`${conAvisos.length} con avisos`);
+  if (repetidos.length) partes.push(`${repetidos.length} repetido${repetidos.length > 1 ? "s" : ""} o con error`);
+  if (analiz.length) partes.push(`${analiz.length} analizando`);
+  $("resumen").textContent = partes.join(" · ");
+  const btn = $("btn-confirmar-todos");
+  btn.disabled = !(listos.length > 0 && conAvisos.length === 0 && analiz.length === 0);
+  $("motivo-pie").textContent = conAvisos.length ? "Resuelve los avisos para confirmar todos" : analiz.length ? "Espera a que termine el análisis" : "";
+  const aviso = $("aviso-faltan");
+  const faltanLote = conAvisos.filter((s) => avisosDe(estado.borradores[s.id]).some((c) => c === "anio" || c === "proyecto" || c === "tipo"));
+  aviso.classList.toggle("oculto", faltanLote.length === 0);
+  aviso.textContent = faltanLote.length
+    ? `En ${faltanLote.length} de ${rev.length} documento${rev.length > 1 ? "s" : ""} no se detectó el proyecto, el año o el tipo. Complétalo en su tarjeta${rev.length > 1 ? " o usa los datos del lote" : ""}. «Confirmar todos» no se activa mientras quede algún aviso.`
+    : "";
+}
+
+$("btn-aplicar").addEventListener("click", () => {
+  const proyecto = $("lote-proyecto").value.trim(), tipo = $("lote-tipo").value.trim(), anio = $("lote-anio").value.trim();
+  let n = 0;
+  for (const s of estado.subidas.filter((x) => x.estado === "revision" && x.propuesta)) {
+    const b = estado.borradores[s.id];
+    if (proyecto && !b.proyecto.trim() && !b.proyectoNA) { b.proyecto = proyecto; n++; }
+    if (tipo && (!b.tipo.trim() || b.tipoSugerido)) { b.tipo = tipo; b.tipoSugerido = false; n++; }
+    if (anio && !b.anio.trim() && !b.anioNA) { b.anio = anio; n++; }
+  }
+  dibujarSubir();
+  avisar(n ? `Datos del lote aplicados en ${n} campo${n > 1 ? "s" : ""}.` : "No había campos vacíos donde aplicar los datos del lote.", n ? "ok" : "info");
+});
+
+$("btn-confirmar-todos").addEventListener("click", () => {
+  const ids = estado.subidas.filter((s) => s.estado === "revision" && s.propuesta).map((s) => s.id);
+  confirmarVarios(ids);
+});
+
+async function confirmarVarios(ids) {
+  const items = ids.map((id) => ({id, metadatos: metadatosDe(estado.borradores[id])}));
+  try {
+    const d = await api("POST", "/confirmar", {items});
+    for (const id of ids) delete estado.borradores[id];
+    avisar(`${d.confirmados} documento${d.confirmados > 1 ? "s" : ""} en cola para procesar.`);
+    await cargarSubidas();
+    programarSondeo();
+  } catch (e) { avisar(e.message, "error"); }
+}
+
+async function descartar(id) {
+  try {
+    await api("DELETE", `/subidas/${id}`);
+    delete estado.borradores[id];
+    await cargarSubidas();
+  } catch (e) { avisar(e.message, "error"); }
+}
+
+function dibujarRecientes() {
+  const lista = estado.subidas.filter((s) => ["en_cola", "procesando", "listo"].includes(s.estado) || (s.estado === "error" && s.metadatos));
+  const ul = $("lista-recientes");
+  if (!lista.length) { ul.replaceChildren(el("li", {clase: "tenue", texto: "Nada en cola ni procesado en los últimos 7 días."})); return; }
+  ul.replaceChildren(...lista.map((s) => {
+    const clase = s.estado === "listo" ? "e-ok" : s.estado === "error" ? "e-error" : "e-azul";
+    return el("li", {}, [el("span", {texto: (s.metadatos && s.metadatos.titulo) || s.archivo}),
+      el("span", {clase: "etiqueta " + clase, texto: E[s.estado] + (s.estado === "error" && s.error ? `: ${s.error}` : "")})]);
+  }));
+}
+
+// subida de archivos (uno por petición)
+async function subirArchivos(archivos, versionDe = null) {
+  const lista = Array.from(archivos);
+  const pendientes = estado.subidas.filter((s) => s.estado === "revision").length;
+  if (!versionDe && pendientes + lista.length > estado.limites.max_lote) {
+    avisar(`Puedes tener hasta ${estado.limites.max_lote} documentos en revisión; ahora tienes ${pendientes}. Sube menos archivos o confirma los que ya están.`, "error");
+    return;
+  }
+  let i = 0, fallos = 0;
+  for (const f of lista) {
+    i++;
+    $("estado-subida").textContent = `Subiendo ${i} de ${lista.length}: ${f.name}…`;
+    if (f.size > estado.limites.max_mb * 1024 * 1024) { avisar(`«${f.name}» supera ${estado.limites.max_mb} MB.`, "error"); fallos++; continue; }
+    const fd = new FormData();
+    fd.append("archivo", f);
+    if (versionDe) fd.append("version_de", String(versionDe));
+    try { await api("POST", "/archivos", fd); }
+    catch (e) { avisar(`«${f.name}»: ${e.message}`, "error"); fallos++; }
+  }
+  $("estado-subida").textContent = lista.length ? `Subidos ${lista.length - fallos} de ${lista.length}.` : "";
+  await cargarSubidas();
+  programarSondeo();
+}
+
+$("entrada-archivos").addEventListener("change", (ev) => { subirArchivos(ev.target.files); ev.target.value = ""; });
+const zona = $("zona");
+zona.addEventListener("dragover", (ev) => { ev.preventDefault(); zona.classList.add("encima"); });
+zona.addEventListener("dragleave", () => zona.classList.remove("encima"));
+zona.addEventListener("drop", (ev) => { ev.preventDefault(); zona.classList.remove("encima"); subirArchivos(ev.dataTransfer.files); });
+
+// ------------------------------------------------------------------ vista Mis documentos
+function mostrarVista(vista) {
+  estado.vista = vista;
+  $("seccion-subir").classList.toggle("oculto", vista !== "subir");
+  $("seccion-documentos").classList.toggle("oculto", vista !== "documentos");
+  $("nav-subir").removeAttribute("aria-current");
+  $("nav-documentos").removeAttribute("aria-current");
+  $(vista === "subir" ? "nav-subir" : "nav-documentos").setAttribute("aria-current", "page");
+  if (vista === "documentos") cargarDocumentos();
+}
+$("nav-subir").addEventListener("click", () => mostrarVista("subir"));
+$("nav-documentos").addEventListener("click", () => mostrarVista("documentos"));
+$("ver-mios").addEventListener("click", () => cambiarTodos(false));
+$("ver-todos").addEventListener("click", () => cambiarTodos(true));
+function cambiarTodos(v) {
+  estado.verTodos = v;
+  $("ver-mios").setAttribute("aria-pressed", String(!v));
+  $("ver-todos").setAttribute("aria-pressed", String(v));
+  $("titulo-documentos").textContent = v ? "Todos los documentos" : "Mis documentos";
+  cargarDocumentos();
+}
+
+async function cargarDocumentos() {
+  try {
+    const d = await api("GET", "/documentos" + (estado.verTodos ? "?todos=true" : ""));
+    estado.documentos = d.documentos;
+    dibujarDocumentos();
+  } catch (e) { avisar(e.message, "error"); }
+}
+
+function dibujarProceso() {
+  const lista = estado.subidas.filter((s) => s.estado === "en_cola" || s.estado === "procesando");
+  $("panel-proceso").classList.toggle("oculto", lista.length === 0);
+  $("lista-proceso").replaceChildren(...lista.map((s) => el("li", {}, [
+    el("span", {texto: (s.metadatos && s.metadatos.titulo) || s.archivo}),
+    el("span", {clase: "etiqueta e-azul", texto: E[s.estado]})])));
+}
+
+const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+$("buscar").addEventListener("input", () => dibujarDocumentos());
+
+function dibujarDocumentos() {
+  const cuerpo = $("cuerpo-tabla");
+  const busqueda = sinTildes($("buscar").value.trim());
+  const lista = busqueda
+    ? estado.documentos.filter((d) => sinTildes(d.titulo).includes(busqueda) || sinTildes(d.proyecto).includes(busqueda))
+    : estado.documentos;
+  $("conteo-documentos").textContent = busqueda ? `${lista.length} de ${estado.documentos.length}` : `${estado.documentos.length} documento${estado.documentos.length === 1 ? "" : "s"}`;
+  $("sin-documentos").textContent = busqueda ? "Ningún documento coincide con la búsqueda." : "Todavía no hay documentos.";
+  $("sin-documentos").classList.toggle("oculto", lista.length > 0);
+  cuerpo.replaceChildren(...lista.map((d) => {
+    const enChat = d.estado === "en_chat";
+    const acciones = el("div", {style: "display:flex;gap:6px;flex-wrap:wrap"}, [
+      el("button", {type: "button", clase: "btn", texto: "Corregir", onclick: () => panelCorregir(d)}),
+      el("button", {type: "button", clase: "btn", texto: "Nueva versión", onclick: () => panelVersion(d)}),
+      enChat ? el("button", {type: "button", clase: "btn btn-retirar", texto: "Retirar", onclick: () => accion("POST", `/documentos/${d.id}/retirar`, "Documento retirado del chat. Puedes restaurarlo cuando quieras.")})
+             : el("button", {type: "button", clase: "btn", texto: "Restaurar", onclick: () => accion("POST", `/documentos/${d.id}/restaurar`, "Documento restaurado: vuelve a usarse en el chat.")}),
+      el("button", {type: "button", clase: "btn btn-peligro", texto: "Borrar", onclick: () => panelBorrar(d)}),
+    ]);
+    const versiones = d.versiones.length > 1 ? ` (de ${d.versiones.length})` : "";
+    return el("tr", {}, [
+      el("td", {clase: "titulo", texto: d.titulo}), el("td", {texto: d.proyecto || "—"}), el("td", {texto: d.tipo || "—"}),
+      el("td", {texto: d.anio || "—"}), el("td", {texto: `${d.version}${versiones}`}),
+      el("td", {}, [el("span", {clase: "etiqueta " + (enChat ? "e-ok" : "e-gris"), texto: enChat ? "En el chat" : "Retirado"})]),
+      el("td", {}, [acciones]),
+    ]);
+  }));
+}
+
+async function accion(metodo, ruta, mensaje) {
+  try { await api(metodo, ruta); avisar(mensaje); $("panel-accion").replaceChildren(); await cargarDocumentos(); }
+  catch (e) { avisar(e.message, "error"); }
+}
+
+function panelBase(titulo, borde) {
+  const p = el("section", {clase: "panel", style: `border:2px solid ${borde}`}, [el("h2", {texto: titulo})]);
+  $("panel-accion").replaceChildren(p);
+  p.scrollIntoView({behavior: "smooth", block: "nearest"});
+  return p;
+}
+const cerrarPanel = () => el("button", {type: "button", clase: "btn", texto: "Cancelar", onclick: () => $("panel-accion").replaceChildren()});
+
+function panelCorregir(d) {
+  const p = panelBase(`Corregir datos de «${d.titulo}»`, "var(--digital)");
+  const b = {titulo: d.titulo || "", autores: d.autores || "", idioma: d.idioma || "", tipo: d.tipo || "",
+    anio: d.anio ? String(d.anio) : "", anioNA: !d.anio, proyecto: d.proyecto || "", proyectoNA: !d.proyecto, nota: "", tipoSugerido: false};
+  p.append(el("p", {clase: "tenue pequeno", style: "margin:0", texto: "Se corrigen solo los datos; el documento no se vuelve a procesar."}));
+  const caja = (campo, clave) => {
+    const c = el("input", {type: "checkbox"});
+    c.checked = b[clave];
+    c.addEventListener("change", () => { b[clave] = c.checked; campo.querySelector("input").disabled = c.checked; });
+    campo.querySelector("input").disabled = b[clave];
+    return el("div", {style: "display:flex;flex-direction:column;gap:6px;min-width:0"}, [campo, el("label", {clase: "check"}, [c, "No aplica"])]);
+  };
+  const idioma = el("select", {}, [el("option", {value: "es", texto: "Español (es)"}), el("option", {value: "en", texto: "Inglés (en)"})]);
+  idioma.value = b.idioma || "es"; b.idioma = idioma.value;
+  idioma.addEventListener("change", () => { b.idioma = idioma.value; });
+  p.append(campoTexto("Título", b, "titulo"), campoTexto("Autores", b, "autores"),
+    el("div", {clase: "rejilla2"}, [el("label", {clase: "campo"}, ["Idioma", idioma]), campoTexto("Tipo", b, "tipo", {lista: "lista-tipos"}),
+      caja(campoTexto("Año", b, "anio", {inputmode: "numeric", maxlength: "4"}), "anioNA"),
+      caja(campoTexto("Proyecto", b, "proyecto", {lista: "lista-proyectos"}), "proyectoNA")]),
+    campoTexto("Nota de cambios (opcional · qué se corrigió)", b, "nota"));
+  if (d.versiones.some((v) => v.nota_cambios)) {
+    p.append(el("details", {}, [el("summary", {texto: "Historial de cambios"}),
+      ...d.versiones.filter((v) => v.nota_cambios).map((v) => el("p", {clase: "pequeno", style: "white-space:pre-line;margin:6px 0", texto: `v${v.version}: ${v.nota_cambios}`}))]));
+  }
+  const guardar = el("button", {type: "button", clase: "btn btn-primario", texto: "Guardar", onclick: async () => {
+    const faltan = avisosDe(b);
+    if (faltan.length) { avisar("Falta: " + faltan.map((c) => NOMBRES[c]).join(", ") + " (marca «no aplica» si corresponde).", "error"); return; }
+    try { await api("PATCH", `/documentos/${d.id}`, metadatosDe(b)); avisar("Datos corregidos."); $("panel-accion").replaceChildren(); await cargarDocumentos(); }
+    catch (e) { avisar(e.message, "error"); }
+  }});
+  p.append(el("div", {clase: "acciones"}, [cerrarPanel(), guardar]));
+}
+
+function panelVersion(d) {
+  const p = panelBase(`Nueva versión de «${d.titulo}»`, "var(--digital)");
+  p.append(el("p", {style: "margin:0", texto: `La versión actual (${d.version}) sigue en el chat hasta que la nueva termine de procesarse; después deja de usarse, pero se conserva. Los datos se copian tal cual: en «Subir» podrás cambiar lo que sea distinto y añadir una nota de cambios.`}));
+  const entrada = el("input", {type: "file", accept: ".pdf,.docx", clase: "oculto"});
+  entrada.addEventListener("change", async () => {
+    if (!entrada.files.length) return;
+    await subirArchivos([entrada.files[0]], d.id);
+    $("panel-accion").replaceChildren();
+    mostrarVista("subir");
+  });
+  p.append(el("div", {clase: "zona"}, [el("span", {texto: "Elige el archivo nuevo:"}),
+    el("label", {clase: "btn btn-contorno", style: "display:inline-flex;align-items:center"}, ["Elegir archivo", entrada])]));
+  p.append(el("div", {clase: "acciones"}, [cerrarPanel()]));
+}
+
+function panelBorrar(d) {
+  const p = panelBase(`¿Borrar definitivamente «${d.titulo}»?`, "var(--error)");
+  let alcance = d.versiones.length > 1 ? "version" : "todas";
+  if (d.versiones.length > 1) {
+    const opcion = (valor, texto) => {
+      const r = el("input", {type: "radio", name: "alcance", value: valor});
+      r.checked = alcance === valor;
+      r.addEventListener("change", () => { alcance = valor; });
+      return el("label", {clase: "check", style: "min-height:44px"}, [r, texto]);
+    };
+    p.append(el("fieldset", {style: "margin:0;border:0;padding:0;display:flex;flex-direction:column;gap:4px"}, [
+      el("legend", {style: "font-weight:600;margin-bottom:6px", texto: "¿Qué quieres borrar?"}),
+      opcion("version", `Solo la versión ${d.version} (la actual). La anterior vuelve a usarse en el chat.`),
+      opcion("todas", `Todas las versiones (${d.versiones.map((v) => v.version).join(", ")})`)]));
+  }
+  p.append(el("p", {style: "margin:0", texto: "Se borran la versión o versiones elegidas, sus fragmentos y sus archivos originales. No se puede deshacer. Si solo quieres que deje de usarse en el chat, usa «Retirar»."}));
+  p.append(el("div", {clase: "acciones"}, [cerrarPanel(), el("button", {type: "button", clase: "btn btn-peligro", texto: "Sí, borrar",
+    onclick: () => accion("DELETE", `/documentos/${d.id}?alcance=${alcance}`, "Documento borrado.")})]));
+}
+
+// ------------------------------------------------------------------ arranque
+iniciar().catch(() => mostrarEntrada());
+</script>
+</body>
+</html>

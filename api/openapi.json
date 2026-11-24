@@ -2,9 +2,418 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Coriot_IA API",
-        "version": "0.4.0"
+        "version": "0.6.0"
     },
     "paths": {
+        "/subir/api/login": {
+            "post": {
+                "summary": "Login",
+                "operationId": "login_subir_api_login_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Login"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/logout": {
+            "post": {
+                "summary": "Logout",
+                "operationId": "logout_subir_api_logout_post",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/archivos": {
+            "post": {
+                "summary": "Subir Archivo",
+                "description": "Sube un archivo. Con `version_de` (id de un documento) es una nueva versi\u00f3n: copia sus metadatos\nen vez de ped\u00edrselos a gemma.",
+                "operationId": "subir_archivo_subir_api_archivos_post",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Body_subir_archivo_subir_api_archivos_post"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/subidas": {
+            "get": {
+                "summary": "Listar Subidas",
+                "operationId": "listar_subidas_subir_api_subidas_get",
+                "parameters": [
+                    {
+                        "name": "todas",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false,
+                            "title": "Todas"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/confirmar": {
+            "post": {
+                "summary": "Confirmar",
+                "operationId": "confirmar_subir_api_confirmar_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Confirmacion"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/subidas/{subida_id}": {
+            "delete": {
+                "summary": "Descartar",
+                "operationId": "descartar_subir_api_subidas__subida_id__delete",
+                "parameters": [
+                    {
+                        "name": "subida_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "Subida Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/documentos": {
+            "get": {
+                "summary": "Listar Documentos",
+                "operationId": "listar_documentos_subir_api_documentos_get",
+                "parameters": [
+                    {
+                        "name": "todos",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "default": false,
+                            "title": "Todos"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/documentos/{doc_id}": {
+            "patch": {
+                "summary": "Corregir Documento",
+                "description": "Corrige los metadatos (sin reprocesar: el chat lee el t\u00edtulo en cada consulta). La nota se a\u00f1ade al historial.",
+                "operationId": "corregir_documento_subir_api_documentos__doc_id__patch",
+                "parameters": [
+                    {
+                        "name": "doc_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "Doc Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Metadatos"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Borrar Documento",
+                "description": "Borra definitivamente una versi\u00f3n o todas (con sus fragmentos y archivos). No se puede deshacer.",
+                "operationId": "borrar_documento_subir_api_documentos__doc_id__delete",
+                "parameters": [
+                    {
+                        "name": "doc_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "Doc Id"
+                        }
+                    },
+                    {
+                        "name": "alcance",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "version",
+                                "todas"
+                            ],
+                            "type": "string",
+                            "title": "Alcance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/documentos/{doc_id}/retirar": {
+            "post": {
+                "summary": "Retirar Documento",
+                "operationId": "retirar_documento_subir_api_documentos__doc_id__retirar_post",
+                "parameters": [
+                    {
+                        "name": "doc_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "Doc Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/subir/api/documentos/{doc_id}/restaurar": {
+            "post": {
+                "summary": "Restaurar Documento",
+                "operationId": "restaurar_documento_subir_api_documentos__doc_id__restaurar_post",
+                "parameters": [
+                    {
+                        "name": "doc_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "title": "Doc Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json; charset=utf-8": {
+                                "schema": {}
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "summary": "Health",
@@ -86,6 +495,49 @@
     },
     "components": {
         "schemas": {
+            "Body_subir_archivo_subir_api_archivos_post": {
+                "properties": {
+                    "archivo": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "Archivo"
+                    },
+                    "version_de": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Version De"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "archivo"
+                ],
+                "title": "Body_subir_archivo_subir_api_archivos_post"
+            },
+            "Confirmacion": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/Item"
+                        },
+                        "type": "array",
+                        "maxItems": 20,
+                        "minItems": 1,
+                        "title": "Items"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "title": "Confirmacion"
+            },
             "HTTPValidationError": {
                 "properties": {
                     "detail": {
@@ -98,6 +550,45 @@
                 },
                 "type": "object",
                 "title": "HTTPValidationError"
+            },
+            "Item": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "title": "Id"
+                    },
+                    "metadatos": {
+                        "$ref": "#/components/schemas/Metadatos"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "metadatos"
+                ],
+                "title": "Item"
+            },
+            "Login": {
+                "properties": {
+                    "correo": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 3,
+                        "title": "Correo"
+                    },
+                    "contrasena": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "title": "Contrasena"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "correo",
+                    "contrasena"
+                ],
+                "title": "Login"
             },
             "Mensaje": {
                 "properties": {
@@ -121,6 +612,85 @@
                     "content"
                 ],
                 "title": "Mensaje"
+            },
+            "Metadatos": {
+                "properties": {
+                    "titulo": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "title": "Titulo"
+                    },
+                    "autores": {
+                        "type": "string",
+                        "maxLength": 2000,
+                        "title": "Autores",
+                        "default": ""
+                    },
+                    "idioma": {
+                        "type": "string",
+                        "enum": [
+                            "es",
+                            "en"
+                        ],
+                        "title": "Idioma"
+                    },
+                    "tipo": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "minLength": 1,
+                        "title": "Tipo"
+                    },
+                    "anio": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "const": "no_aplica"
+                            },
+                            {
+                                "type": "integer",
+                                "maximum": 2100.0,
+                                "minimum": 1900.0
+                            }
+                        ],
+                        "title": "Anio"
+                    },
+                    "proyecto": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "const": "no_aplica"
+                            },
+                            {
+                                "type": "string",
+                                "maxLength": 200,
+                                "minLength": 1
+                            }
+                        ],
+                        "title": "Proyecto"
+                    },
+                    "nota_cambios": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 500
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Nota Cambios"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "titulo",
+                    "idioma",
+                    "tipo",
+                    "anio",
+                    "proyecto"
+                ],
+                "title": "Metadatos"
             },
             "PeticionChat": {
                 "properties": {

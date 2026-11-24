@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.2.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.6.0. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -107,6 +107,13 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 | API_HOST | 127.0.0.1 en la imagen (el compose usa 0.0.0.0) |
 | API_PORT | 8000 |
 | API_KEYS_FILE | /run/secrets/api_keys.json |
+| RAG_MODELO_EMBEDDINGS · RAG_PERFIL · RAG_K | qwen3-embedding:0.6b · f500 · 10 |
+| RAG_CLAVE | /run/secrets/postgres_rag_app_password |
+| OPENWEBUI_URL | http://127.0.0.1:3000 (para comprobar las cuentas de la página de subida) |
+| SESIONES_CLAVE | /run/secrets/sesiones_clave (firma las sesiones de la página; nadie necesita conocerla) |
+| DIR_SUBIDAS · DIR_DOCUMENTOS | ~/coriot_ia/data/subidas · ~/coriot_ia/data/documentos (montadas en la misma ruta) |
+| SUBIDAS_MODELO · SUBIDAS_MAX_MB · SUBIDAS_MAX_LOTE | gemma4:12b · 50 · 20 |
+| SESION_COOKIE_SEGURA | 0 (poner 1 cuando haya HTTPS) |
 
 ## Probar sin escribir código
 
@@ -115,11 +122,11 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 
 ## Pruebas automáticas
 
-20 pruebas con pytest que simulan Ollama y LM Studio (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado y los errores 400, 404, 422, 502, 503 y 504. Se ejecutan en un contenedor con:
+87 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
 
     tools/correr_pruebas.sh
 
-No prueban los motores reales; eso se comprueba a mano con `tools/preguntar.py`.
+No prueban los motores reales ni PostgreSQL; eso se comprueba a mano con `tools/preguntar.py`, `tools/evaluar_rag.py`, `tools/probar_subida.py` y `tools/probar_documentos.py` (estos dos se ejecutan con `~/coriot_ia/ingest/.venv/bin/python` y piden la cuenta de Open WebUI).
 
 ## Elección automática de modelo (desde v0.3.0)
 
@@ -163,3 +170,16 @@ curl -sN http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
   -H "Authorization: Bearer <CLAVE>" -H "Content-Type: application/json; charset=utf-8" \
   -d '{"model": "auto", "stream": true, "messages": [{"role": "user", "content": "¿Qué es un controlador PID?"}]}'
 ~~~
+
+## Documentos del laboratorio: modelo `coriot-documentos` (desde v0.5.0)
+
+Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento del laboratorio (PostgreSQL + pgvector) los 10 fragmentos más cercanos a la última pregunta y gemma responde solo con ellos, citando con `[n]`. La sección **Fuentes** la añade el código con los documentos realmente citados. Si no hay evidencia, responde «No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta.». Si la base no responde, devuelve 503.
+
+## Página de subida de documentos (desde v0.6.0)
+
+`http://<IP_DEL_SERVIDOR>:8000/subir` — cualquier miembro entra con su cuenta de Open WebUI (roles user y admin; la contraseña no se guarda, la sesión dura 8 h).
+
+- **Subir:** PDF o Word (.docx), hasta 50 MB cada uno y 20 en revisión. Gemma propone título, autores, idioma, tipo, año y proyecto desde la primera página (de uno en uno y dentro del límite de concurrencia del chat); lo que no detecta queda vacío con aviso. Año y proyecto admiten «no aplica». Los «Datos del lote» rellenan los campos vacíos de todos los documentos subidos juntos. Al confirmar, el documento queda en cola para el servicio de ingesta. Los repetidos se detectan por hash.
+- **Mis documentos** (el admin puede ver todos): corregir datos (sin reprocesar, con nota de cambios), subir una nueva versión (copia los datos de la actual), retirar del chat y restaurar, y borrar una versión o todas (no se puede deshacer).
+- Solo quien subió un documento o el admin pueden cambiarlo.
+- Endpoints internos de la página: `/subir/api/{login, logout, archivos, subidas, confirmar, subidas/{id}, documentos, documentos/{id}, documentos/{id}/retirar, documentos/{id}/restaurar}`.
