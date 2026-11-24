@@ -14,7 +14,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 
-from app import rag
+from app import rag, subidas
 from app.auth import usuario_actual
 from app.enrutador import cargar_matriz, clasificar, elegir_modelo, perfil_de_modelo
 
@@ -75,7 +75,8 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.5.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.6.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app.include_router(subidas.router)
 
 
 @app.exception_handler(StarletteHTTPException)

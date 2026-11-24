@@ -5,3 +5,6 @@ pytest
 PyYAML==6.0.3
 psycopg[binary]
 psycopg-pool
+python-multipart
+python-docx
+pymupdf  # se instala con --no-deps (ver Dockerfile)
