@@ -20,6 +20,11 @@ EXTRACTOR = f"docling-{version('docling')}+formulas"
 PERFILES = {"f500": 500, "f1000": 1000}  # tokens objetivo por fragmento
 SOLAPE = 0.15                             # 15 % de solapamiento entre fragmentos
 CHARS_POR_TOKEN = 4                       # estimación; num_tokens es aproximado
+MODELO_REGISTRO = MODELO + "+titulo"      # lo que se anota en ingestas: vectores con el título delante
+
+def texto_vector(titulo, texto):
+    """Lo que se vectoriza: título del documento + fragmento (el fragmento guardado no lleva el título)."""
+    return f"{titulo}\n\n{texto}"
 
 def sha256(ruta):
     h = hashlib.sha256()
@@ -142,7 +147,7 @@ def main():
                     print(f"{fila['archivo']:24} {perfil:6} ya ingerido, se omite")
                     continue
                 cur.execute("INSERT INTO ingestas (documento_id, extractor, modelo_embedding, perfil)"
-                            " VALUES (%s, %s, %s, %s) RETURNING id", (doc_id, EXTRACTOR, MODELO, perfil))
+                            " VALUES (%s, %s, %s, %s) RETURNING id", (doc_id, EXTRACTOR, MODELO_REGISTRO, perfil))
                 ing_id = cur.fetchone()[0]
             con.commit()
             t0 = time.time()
@@ -153,7 +158,7 @@ def main():
                         cur.execute("UPDATE documentos SET paginas = %s WHERE id = %s", (len(paginas), doc_id))
                     con.commit()
                 frs = fragmentar(paginas, PERFILES[perfil])
-                vecs = embed([f["texto"] for f in frs])
+                vecs = embed([texto_vector(fila["titulo"], f["texto"]) for f in frs])
                 with con.cursor() as cur:
                     cur.executemany(
                         "INSERT INTO fragmentos (documento_id, ingesta_id, orden, pagina_inicio, pagina_fin, seccion, texto, num_tokens, embedding)"

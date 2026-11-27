@@ -133,7 +133,7 @@ def procesar(con, con_progreso, s):
     informar({"etapa": "fragmentando", "total": num_paginas})
     frs = ingesta.fragmentar(paginas, ingesta.PERFILES[PERFIL])
     informar({"etapa": "vectores", "fragmentos": len(frs), "total": num_paginas})
-    vecs = ingesta.embed([f["texto"] for f in frs])
+    vecs = ingesta.embed([ingesta.texto_vector(m["titulo"], f["texto"]) for f in frs])
 
     DIR_DOCUMENTOS.mkdir(parents=True, exist_ok=True)
     destino = DIR_DOCUMENTOS / f"{huella}{ruta.suffix}"
@@ -170,7 +170,7 @@ def procesar(con, con_progreso, s):
             ing_id = con.execute(
                 "INSERT INTO ingestas (documento_id, extractor, modelo_embedding, perfil, estado, fin, num_fragmentos,"
                 " activa) VALUES (%s, %s, %s, %s, 'ok', now(), %s, true) RETURNING id",
-                (doc_id, ingesta.EXTRACTOR, ingesta.MODELO, PERFIL, len(frs))).fetchone()["id"]
+                (doc_id, ingesta.EXTRACTOR, ingesta.MODELO_REGISTRO, PERFIL, len(frs))).fetchone()["id"]
             with con.cursor() as cur:
                 cur.executemany(
                     "INSERT INTO fragmentos (documento_id, ingesta_id, orden, pagina_inicio, pagina_fin, seccion, texto,"
