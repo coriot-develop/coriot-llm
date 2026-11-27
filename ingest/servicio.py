@@ -33,6 +33,7 @@ DIR_DOCUMENTOS = Path(os.getenv("DIR_DOCUMENTOS", "/home/coriot-ia/coriot_ia/dat
 PERFIL = os.getenv("PERFIL", "f500")
 ESPERA_S = int(os.getenv("ESPERA_S", "5"))
 DIAS_SIN_CONFIRMAR = int(os.getenv("DIAS_SIN_CONFIRMAR", "7"))
+DIAS_INGESTAS_INACTIVAS = int(os.getenv("DIAS_INGESTAS_INACTIVAS", "30"))
 LIMPIEZA_CADA_S = 24 * 3600
 
 parar = False
@@ -204,8 +205,17 @@ def limpiar_antiguas(con):
     viejos = [p for p in DIR_SUBIDAS.glob("tmp-*") if time.time() - p.stat().st_mtime > 24 * 3600]
     for p in viejos:  # restos de subidas interrumpidas
         p.unlink(missing_ok=True)
-    if filas or viejos:
-        log.info("limpieza: %s subidas sin confirmar y %s temporales borrados", len(filas), len(viejos))
+    # Ingestas inactivas (reprocesados): se borran (con sus fragmentos, en cascada) 30 días después de que la
+    # ingesta activa que las reemplazó se procesara; las fallidas, 30 días después del fallo. Nunca toca las activas.
+    ingestas = con.execute(
+        "DELETE FROM ingestas v WHERE NOT v.activa AND ("
+        " EXISTS (SELECT 1 FROM ingestas a WHERE a.documento_id = v.documento_id AND a.perfil = v.perfil AND a.activa"
+        " AND a.fin < now() - make_interval(days => %s))"
+        " OR (v.estado = 'error' AND COALESCE(v.fin, v.inicio) < now() - make_interval(days => %s)))",
+        (DIAS_INGESTAS_INACTIVAS, DIAS_INGESTAS_INACTIVAS)).rowcount
+    if filas or viejos or ingestas:
+        log.info("limpieza: %s subidas sin confirmar, %s temporales y %s ingestas inactivas borradas",
+                 len(filas), len(viejos), ingestas)
 
 
 # ---------------------------------------------------------------- bucle
