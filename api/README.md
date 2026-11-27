@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.6.0. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.7.0. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -122,11 +122,11 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 
 ## Pruebas automáticas
 
-87 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
+91 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
 
     tools/correr_pruebas.sh
 
-No prueban los motores reales ni PostgreSQL; eso se comprueba a mano con `tools/preguntar.py`, `tools/evaluar_rag.py`, `tools/probar_subida.py` y `tools/probar_documentos.py` (estos dos se ejecutan con `~/coriot_ia/ingest/.venv/bin/python` y piden la cuenta de Open WebUI).
+No prueban los motores reales ni PostgreSQL; eso se comprueba a mano con `tools/preguntar.py`, `tools/evaluar_rag.py`, `tools/probar_contexto.py`, `tools/probar_subida.py` y `tools/probar_documentos.py` (estos dos se ejecutan con `~/coriot_ia/ingest/.venv/bin/python` y piden la cuenta de Open WebUI).
 
 ## Elección automática de modelo (desde v0.3.0)
 
@@ -173,7 +173,7 @@ curl -sN http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
 
 ## Documentos del laboratorio: modelo `coriot-documentos` (desde v0.5.0)
 
-Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento del laboratorio (PostgreSQL + pgvector) los 10 fragmentos más cercanos a la última pregunta y gemma responde solo con ellos, citando con `[n]`. La sección **Fuentes** la añade el código con los documentos realmente citados. Si no hay evidencia, responde «No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta.». Si la base no responde, devuelve 503.
+Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento del laboratorio (PostgreSQL + pgvector) los 10 fragmentos más cercanos a la última pregunta y gemma responde solo con ellos. Desde la v0.7.0, en las preguntas de seguimiento gemma reformula además la pregunta como una completa (añadiendo solo el trabajo del que se habla) y se unen ambas búsquedas, así que no hace falta repetir el contexto (unos 0,8 s más; la primera pregunta del chat no cambia), citando con `[n]`. La sección **Fuentes** la añade el código con los documentos realmente citados. Si no hay evidencia, responde «No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta.». Si la base no responde, devuelve 503.
 
 ## Página de subida de documentos (desde v0.6.0)
 

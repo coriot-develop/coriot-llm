@@ -75,7 +75,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.6.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.7.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 
 
@@ -425,7 +425,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                 peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
             if es_rag:
                 try:
-                    fragmentos = await rag.recuperar(client, rag.ultima_pregunta(peticion.messages))
+                    fragmentos = await rag.recuperar_conversacion(client, peticion.messages)
                 except Exception as e:
                     log.warning("rag usuario=%s error=%s", usuario, type(e).__name__)
                     raise HTTPException(503, "La base de conocimiento no responde")

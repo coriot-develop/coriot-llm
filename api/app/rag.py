@@ -3,8 +3,10 @@
 El modelo "coriot-documentos" responde solo con fragmentos de los documentos del laboratorio.
 La lista de fuentes la genera el código a partir de las citas [n], no el modelo.
 """
+import logging
 import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +23,9 @@ CONEXION = {
     "user": os.getenv("RAG_PG_USER", "rag_app"),
 }
 INSTRUCCION = "Instruct: Given a question, retrieve passages from scientific papers that answer it\nQuery: "
+log = logging.getLogger("uvicorn.error")
+MODELO_REFORMULAR = os.getenv("RAG_MODELO_REFORMULAR", "gemma4:12b")
+NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 SIN_EVIDENCIA = "No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta."
 
 REGLAS = f"""Eres el asistente de documentos del laboratorio Coriot. Responde la pregunta del usuario usando ÚNICAMENTE la información de los FRAGMENTOS de abajo, que vienen de documentos internos del laboratorio.
@@ -96,6 +101,72 @@ async def recuperar(client, pregunta):
         cur = await con.execute(SQL, {"v": vector, "perfil": PERFIL, "k": K})
         filas = await cur.fetchall()
     return [Fragmento(*f) for f in filas]
+
+
+REFORMULAR = """Reescribe la ÚLTIMA pregunta del usuario para que se entienda sola, sin leer la conversación.
+- Conserva las palabras de la pregunta del usuario.
+- Si se refiere a algo de la conversación, añade SOLO el nombre del trabajo o documento del que se habla (por ejemplo, el título que aparece en Fuentes).
+- No añadas datos de las respuestas (cifras, componentes, sensores, modelos) y no la respondas.
+- Si la pregunta ya se entiende sola o cambia de tema, devuélvela igual.
+- Escribe en el mismo idioma de la última pregunta.
+Devuelve solo la pregunta reescrita, sin comillas ni explicaciones."""
+
+
+def _transcripcion(mensajes):
+    """Conversación previa compacta (últimos 6 mensajes): respuestas recortadas, conservando la sección Fuentes."""
+    previos = [m for m in mensajes[:-1] if m.role in ("user", "assistant")][-6:]
+    lineas = []
+    for m in previos:
+        if m.role == "user":
+            lineas.append(f"Usuario: {m.content}")
+        else:
+            cuerpo, _, fuentes = m.content.partition("**Fuentes**")
+            texto = cuerpo.strip()[:500]
+            if fuentes:
+                texto += "\nFuentes: " + " ".join(fuentes.split())
+            lineas.append(f"Asistente: {texto}")
+    return "\n".join(lineas) + f"\n\nÚLTIMA pregunta del usuario: {ultima_pregunta(mensajes)}"
+
+
+async def reformular(client, mensajes):
+    """Pregunta de seguimiento reescrita como pregunta completa (solo se usa para buscar)."""
+    r = await client.post(f"{OLLAMA_URL}/api/chat", json={
+        "model": MODELO_REFORMULAR, "stream": False, "think": False,
+        "options": {"temperature": 0, "num_ctx": NUM_CTX, "num_predict": 120},
+        "messages": [{"role": "system", "content": REFORMULAR},
+                     {"role": "user", "content": _transcripcion(mensajes)}]})
+    r.raise_for_status()
+    return " ".join(r.json()["message"]["content"].strip().strip('"«»').split())[:500]
+
+
+def _unir(*listas):
+    """Une búsquedas: cada fragmento una vez, con su mayor similitud; se quedan los K más parecidos."""
+    mejor = {}
+    for lista in listas:
+        for f in lista:
+            clave = (f.titulo, f.pagina_inicio, f.pagina_fin, f.texto)
+            if clave not in mejor or f.similitud > mejor[clave].similitud:
+                mejor[clave] = f
+    return sorted(mejor.values(), key=lambda f: f.similitud, reverse=True)[:K]
+
+
+async def recuperar_conversacion(client, mensajes):
+    """Busca con la última pregunta y, si hay conversación previa, también con la pregunta reformulada
+    (une los resultados). Si la reformulación falla, queda la búsqueda normal."""
+    pregunta = ultima_pregunta(mensajes)
+    directos = await recuperar(client, pregunta)
+    if sum(1 for m in mensajes if m.role == "user") < 2:
+        return directos
+    t0 = time.perf_counter()
+    try:
+        nueva = await reformular(client, mensajes)
+    except Exception as e:
+        log.warning("rag reformulacion error=%s", type(e).__name__)
+        return directos
+    log.info("rag reformulacion tiempo=%.2fs", time.perf_counter() - t0)
+    if not nueva or nueva == pregunta:
+        return directos
+    return _unir(await recuperar(client, nueva), directos)
 
 
 def ultima_pregunta(mensajes):
