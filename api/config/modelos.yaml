@@ -7,7 +7,7 @@ version: 1
 perfiles:
   rapido:   ["gemma4:12b"]            # provisional: modelo pequeño por medir
   general:  ["gemma4:12b", "qwen3.5:9b", "qwen/qwen3.5-9b"]
-  vision:   ["gemma4:12b", "qwen3.5:9b"]                      # visión sin probar
+  vision:   ["gemma4:12b", "qwen3.5:9b"]                      # visión probada con gemma4:12b (30-nov-2026)
   analisis: ["qwen3.5:9b", "qwen/qwen3.5-9b"]                 # usa think: true
 
 modelos:

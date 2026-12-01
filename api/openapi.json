@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Coriot_IA API",
-        "version": "0.6.0"
+        "version": "0.7.2"
     },
     "paths": {
         "/subir/api/login": {
@@ -60,7 +60,7 @@
         "/subir/api/archivos": {
             "post": {
                 "summary": "Subir Archivo",
-                "description": "Sube un archivo. Con `version_de` (id de un documento) es una nueva versi\u00f3n: copia sus metadatos\nen vez de ped\u00edrselos a gemma.",
+                "description": "Sube un archivo. Con `version_de` (id de un documento) es una nueva versión: copia sus metadatos\nen vez de pedírselos a gemma.",
                 "operationId": "subir_archivo_subir_api_archivos_post",
                 "requestBody": {
                     "content": {
@@ -246,7 +246,7 @@
         "/subir/api/documentos/{doc_id}": {
             "patch": {
                 "summary": "Corregir Documento",
-                "description": "Corrige los metadatos (sin reprocesar: el chat lee el t\u00edtulo en cada consulta). La nota se a\u00f1ade al historial.",
+                "description": "Corrige los metadatos (sin reprocesar: el chat lee el título en cada consulta). La nota se añade al historial.",
                 "operationId": "corregir_documento_subir_api_documentos__doc_id__patch",
                 "parameters": [
                     {
@@ -292,7 +292,7 @@
             },
             "delete": {
                 "summary": "Borrar Documento",
-                "description": "Borra definitivamente una versi\u00f3n o todas (con sus fragmentos y archivos). No se puede deshacer.",
+                "description": "Borra definitivamente una versión o todas (con sus fragmentos y archivos). No se puede deshacer.",
                 "operationId": "borrar_documento_subir_api_documentos__doc_id__delete",
                 "parameters": [
                     {
@@ -602,8 +602,32 @@
                         "title": "Role"
                     },
                     "content": {
-                        "type": "string",
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "items": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ParteTexto"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ParteImagen"
+                                        }
+                                    ]
+                                },
+                                "type": "array"
+                            }
+                        ],
                         "title": "Content"
+                    },
+                    "imagenes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Imagenes"
                     }
                 },
                 "type": "object",
@@ -692,6 +716,43 @@
                 ],
                 "title": "Metadatos"
             },
+            "ParteImagen": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "image_url",
+                        "title": "Type"
+                    },
+                    "image_url": {
+                        "$ref": "#/components/schemas/UrlImagen"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "type",
+                    "image_url"
+                ],
+                "title": "ParteImagen"
+            },
+            "ParteTexto": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "text",
+                        "title": "Type"
+                    },
+                    "text": {
+                        "type": "string",
+                        "title": "Text"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "type",
+                    "text"
+                ],
+                "title": "ParteTexto"
+            },
             "PeticionChat": {
                 "properties": {
                     "model": {
@@ -762,6 +823,19 @@
                     "messages"
                 ],
                 "title": "PeticionChat"
+            },
+            "UrlImagen": {
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "title": "Url"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "url"
+                ],
+                "title": "UrlImagen"
             },
             "ValidationError": {
                 "properties": {

@@ -61,6 +61,8 @@ def clasificar(mensajes, think=False, perfil_pedido=None):
     """Devuelve el perfil para la petición usando reglas simples."""
     if perfil_pedido:
         return perfil_pedido
+    if any(getattr(m, "imagenes", None) for m in mensajes):
+        return "vision"
     if think:
         return "analisis"
     ultimo = next((m.content for m in reversed(mensajes) if m.role == "user"), "")

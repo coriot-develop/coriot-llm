@@ -113,6 +113,8 @@ def test_citados_reconoce_formatos_y_descarta_fuera_de_rango():
 
 
 def test_modelos_normales_no_usan_rag(cliente, auth, motores, monkeypatch):
+    from app import main as app_main
+    monkeypatch.setattr(app_main, "SISTEMA", "")
     llamadas = _simular(monkeypatch)
     cuerpo = {"model": "gemma4:12b", "messages": [{"role": "user", "content": "hola"}]}
     assert cliente.post("/v1/chat/completions", json=cuerpo, headers=auth).status_code == 200
@@ -179,3 +181,41 @@ def test_unir_quita_repetidos_y_ordena_por_similitud(monkeypatch):
     a2 = rag.Fragmento("Doc A", 1, 1, "texto a", 0.80)
     c = rag.Fragmento("Doc C", 3, 3, "texto c", 0.50)
     assert rag._unir([a, b], [a2, c]) == [a2, b]
+
+
+def test_sistema_de_coriot_va_delante(cliente, auth, motores, monkeypatch):
+    from app import main as app_main
+    monkeypatch.setattr(app_main, "SISTEMA", "SISTEMA DE PRUEBA")
+    cuerpo = {"model": "gemma4:12b", "messages": [{"role": "user", "content": "hola"}]}
+    assert cliente.post("/v1/chat/completions", json=cuerpo, headers=auth).status_code == 200
+    mensajes = motores.llamada("/api/chat")["messages"]
+    assert mensajes[0] == {"role": "system", "content": "SISTEMA DE PRUEBA"}
+    assert mensajes[1] == {"role": "user", "content": "hola"}
+    assert len(mensajes) == 2
+
+
+def test_sistema_se_une_al_del_cliente(cliente, auth, motores, monkeypatch):
+    from app import main as app_main
+    monkeypatch.setattr(app_main, "SISTEMA", "SISTEMA DE PRUEBA")
+    cuerpo = {"model": "gemma4:12b", "messages": [
+        {"role": "system", "content": "Sé breve"},
+        {"role": "user", "content": "hola"},
+    ]}
+    assert cliente.post("/v1/chat/completions", json=cuerpo, headers=auth).status_code == 200
+    mensajes = motores.llamada("/api/chat")["messages"]
+    assert mensajes[0] == {"role": "system", "content": "SISTEMA DE PRUEBA\n\nSé breve"}
+    assert len(mensajes) == 2
+
+
+def test_historial_sin_seccion_fuentes():
+    from app import rag
+    from app.main import Mensaje
+    mensajes = [
+        Mensaje(role="user", content="¿De qué trata el documento?"),
+        Mensaje(role="assistant", content="Trata de sensores [1].\n\n**Fuentes**\n- [1] Documento X, p. 1"),
+        Mensaje(role="user", content="¿Qué sensores usa?"),
+    ]
+    salida = rag.armar_mensajes(mensajes, [])
+    assert salida[2] == {"role": "assistant", "content": "Trata de sensores [1]."}
+    assert salida[1]["content"] == "¿De qué trata el documento?"
+    assert salida[3]["content"] == "¿Qué sensores usa?"

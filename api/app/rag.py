@@ -181,6 +181,15 @@ def _paginas(f):
     return f"pp. {f.pagina_inicio}-{f.pagina_fin}"
 
 
+def _sin_fuentes(m):
+    """Mensaje para el modelo; a las respuestas anteriores se les quita la sección Fuentes
+    para que el modelo no la imite (la añade el código al final)."""
+    d = m.model_dump()
+    if m.role == "assistant":
+        d["content"] = d["content"].partition("**Fuentes**")[0].rstrip()
+    return d
+
+
 def armar_mensajes(mensajes, fragmentos):
     """Antepone las reglas y los fragmentos numerados; conserva el resto de la conversación."""
     if fragmentos:
@@ -190,7 +199,7 @@ def armar_mensajes(mensajes, fragmentos):
     else:
         contexto = "(No se encontró ningún fragmento.)"
     sistema = {"role": "system", "content": f"{REGLAS}\n\nFRAGMENTOS:\n\n{contexto}"}
-    return [sistema] + [m.model_dump() for m in mensajes]
+    return [sistema] + [_sin_fuentes(m) for m in mensajes]
 
 
 def citados(texto, n):

@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.7.0. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.7.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -173,7 +173,7 @@ curl -sN http://<IP_DEL_SERVIDOR>:8000/v1/chat/completions \
 
 ## Documentos del laboratorio: modelo `coriot-documentos` (desde v0.5.0)
 
-Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento del laboratorio (PostgreSQL + pgvector) los 10 fragmentos más cercanos a la última pregunta y gemma responde solo con ellos. Desde la v0.7.0, en las preguntas de seguimiento gemma reformula además la pregunta como una completa (añadiendo solo el trabajo del que se habla) y se unen ambas búsquedas, así que no hace falta repetir el contexto (unos 0,8 s más; la primera pregunta del chat no cambia), citando con `[n]`. La sección **Fuentes** la añade el código con los documentos realmente citados. Si no hay evidencia, responde «No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta.». Si la base no responde, devuelve 503.
+Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento del laboratorio (PostgreSQL + pgvector) los 10 fragmentos más cercanos a la última pregunta y gemma responde solo con ellos. Desde la v0.7.0, en las preguntas de seguimiento gemma reformula además la pregunta como una completa (añadiendo solo el trabajo del que se habla) y se unen ambas búsquedas, así que no hace falta repetir el contexto (unos 0,8 s más; la primera pregunta del chat no cambia), citando con `[n]`. La sección **Fuentes** la añade el código con los documentos realmente citados; desde la v0.7.2, a las respuestas anteriores se les quita esa sección antes de pasárselas al modelo, para que no la imite y no salga duplicada. Si no hay evidencia, responde «No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta.». Si la base no responde, devuelve 503.
 
 ## Página de subida de documentos (desde v0.6.0)
 
@@ -183,3 +183,26 @@ Al elegir el modelo `coriot-documentos`, la API busca en la base de conocimiento
 - **Mis documentos** (el admin puede ver todos): corregir datos (sin reprocesar, con nota de cambios), subir una nueva versión (copia los datos de la actual), retirar del chat y restaurar, y borrar una versión o todas (no se puede deshacer).
 - Solo quien subió un documento o el admin pueden cambiarlo.
 - Endpoints internos de la página: `/subir/api/{login, logout, archivos, subidas, confirmar, subidas/{id}, documentos, documentos/{id}, documentos/{id}/retirar, documentos/{id}/restaurar}`.
+
+## Imágenes en el chat (desde v0.7.1)
+
+En `POST /v1/chat/completions`, el `content` de un mensaje puede ser texto o una lista de partes en formato OpenAI:
+
+```json
+{"role": "user", "content": [
+  {"type": "text", "text": "¿Qué sensor es este?"},
+  {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}
+]}
+```
+
+- Solo se aceptan imágenes adjuntas (`data:image/...`). Un enlace a internet devuelve 422, para que el servidor no descargue nada de fuera.
+- La API envía la imagen a Ollama en el campo `images` y a LM Studio en formato OpenAI. Quita el bloque `<attached_files>` que añade Open WebUI.
+- Con `auto`, si algún mensaje de la conversación trae una imagen se usa el perfil `vision`.
+- `coriot-documentos` todavía no admite imágenes: responde 400 e indica usar `auto`.
+- La API no guarda las imágenes; Open WebUI sí conserva el archivo adjunto junto al historial del chat.
+
+## Mensaje de sistema (desde v0.7.2)
+
+Para los modelos de chat (no para `coriot-documentos`, que tiene sus propias reglas), la API antepone el texto de `config/sistema.txt`: le dice al modelo qué es Coriot IA y qué puede hacer (solo texto, ve imágenes pero no las genera, sin herramientas ni internet). Si el cliente envía su propio mensaje de sistema, se unen en uno solo con el de Coriot delante.
+
+Para cambiarlo se edita `config/sistema.txt` y se reconstruye la API (`sudo docker compose up -d --build api` en `~/coriot_ia/compose`). Si el archivo está vacío o no existe, no se añade nada. La ruta se puede cambiar con la variable `SISTEMA_RUTA`.

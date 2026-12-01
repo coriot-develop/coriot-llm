@@ -12,7 +12,8 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+import re
 
 from app import rag, subidas
 from app.auth import usuario_actual
@@ -24,6 +25,18 @@ NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 MAX_CONCURRENTES = int(os.getenv("MAX_CONCURRENTES", "2"))
 TIMEOUT_S = float(os.getenv("TIMEOUT_S", "300"))
 MATRIZ = cargar_matriz()
+
+# Mensaje de sistema para los modelos de chat (no para coriot-documentos).
+# Vacío o sin archivo = sin mensaje de sistema.
+RUTA_SISTEMA = os.getenv(
+    "SISTEMA_RUTA",
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "sistema.txt"),
+)
+try:
+    with open(RUTA_SISTEMA, encoding="utf-8") as _f:
+        SISTEMA = _f.read().strip()
+except FileNotFoundError:
+    SISTEMA = ""
 
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
@@ -75,7 +88,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.7.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.7.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 
 
@@ -84,9 +97,67 @@ async def manejar_http(request, exc):
     return JSONUTF8({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))
 
 
+class ParteTexto(BaseModel):
+    type: Literal["text"]
+    text: str
+
+
+class UrlImagen(BaseModel):
+    url: str
+
+
+class ParteImagen(BaseModel):
+    type: Literal["image_url"]
+    image_url: UrlImagen
+
+
+ADJUNTOS = re.compile(r"<attached_files>.*?</attached_files>", re.S)
+
+
 class Mensaje(BaseModel):
     role: Literal["system", "user", "assistant"]
-    content: str
+    content: str | list[ParteTexto | ParteImagen]
+    imagenes: list[str] = Field(default_factory=list, exclude=True)
+
+    @model_validator(mode="after")
+    def _separar_partes(self):
+        """Deja content como texto y guarda las imágenes aparte (data URL completa)."""
+        if isinstance(self.content, list):
+            textos = [p.text for p in self.content if p.type == "text"]
+            urls = [p.image_url.url for p in self.content if p.type == "image_url"]
+            for u in urls:
+                if not u.startswith("data:image/") or "," not in u:
+                    raise ValueError("Solo se admiten imágenes adjuntas (data:image/...)")
+            self.imagenes = urls
+            self.content = ADJUNTOS.sub("", "\n".join(textos)).strip()
+        return self
+
+
+def _para_ollama(m):
+    """Mensaje en formato de Ollama: imágenes en base64 sin el prefijo data:."""
+    d = {"role": m.role, "content": m.content}
+    if m.imagenes:
+        d["images"] = [u.split(",", 1)[1] for u in m.imagenes]
+    return d
+
+
+def _para_lmstudio(m):
+    """Mensaje en formato OpenAI: con imágenes, content es una lista de partes."""
+    if not m.imagenes:
+        return {"role": m.role, "content": m.content}
+    partes = [{"type": "text", "text": m.content}]
+    partes += [{"type": "image_url", "image_url": {"url": u}} for u in m.imagenes]
+    return {"role": m.role, "content": partes}
+
+
+def _con_sistema(mensajes):
+    """Antepone el mensaje de sistema de Coriot; si ya hay uno, lo une en el mismo mensaje."""
+    if not SISTEMA:
+        return mensajes
+    if mensajes and mensajes[0].role == "system":
+        primero = mensajes[0].model_copy(update={"content": SISTEMA + "\n\n" + mensajes[0].content})
+        return [primero] + list(mensajes[1:])
+    return [Mensaje(role="system", content=SISTEMA)] + list(mensajes)
 
 
 class PeticionChat(BaseModel):
@@ -159,7 +230,7 @@ async def consultar_ollama(client, p):
         opciones["num_predict"] = p.max_tokens
     cuerpo = {
         "model": p.model,
-        "messages": [m.model_dump() for m in p.messages],
+        "messages": [_para_ollama(m) for m in p.messages],
         "stream": False,
         "think": p.think,
         "options": opciones,
@@ -188,7 +259,7 @@ async def _consultar_lmstudio(client, p):
     await asegurar_cargado_lmstudio(client, p.model)
     cuerpo = {
         "model": p.model,
-        "messages": [m.model_dump() for m in p.messages],
+        "messages": [_para_lmstudio(m) for m in p.messages],
         "stream": False,
     }
     if not p.think:
@@ -274,11 +345,11 @@ async def _abrir_stream(client, motor, p):
         if p.max_tokens is not None:
             opciones["num_predict"] = p.max_tokens
         url = f"{OLLAMA_URL}/api/chat"
-        cuerpo = {"model": p.model, "messages": mensajes, "stream": True, "think": p.think, "options": opciones}
+        cuerpo = {"model": p.model, "messages": [_para_ollama(m) for m in p.messages], "stream": True, "think": p.think, "options": opciones}
     else:
         await asegurar_cargado_lmstudio(client, p.model)
         url = f"{LMSTUDIO_URL}/v1/chat/completions"
-        cuerpo = {"model": p.model, "messages": mensajes, "stream": True}
+        cuerpo = {"model": p.model, "messages": [_para_lmstudio(m) for m in p.messages], "stream": True}
         if not p.think:
             cuerpo["reasoning_effort"] = "none"
         if p.temperature is not None:
@@ -424,6 +495,8 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                     raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
                 peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
             if es_rag:
+                if any(m.imagenes for m in peticion.messages):
+                    raise HTTPException(400, "coriot-documentos todavía no admite imágenes; para preguntar sobre una imagen usa el modelo auto")
                 try:
                     fragmentos = await rag.recuperar_conversacion(client, peticion.messages)
                 except Exception as e:
@@ -431,6 +504,8 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                     raise HTTPException(503, "La base de conocimiento no responde")
                 mensajes = [Mensaje(**m) for m in rag.armar_mensajes(peticion.messages, fragmentos)]
                 peticion = peticion.model_copy(update={"messages": mensajes})
+            if not es_rag:
+                peticion = peticion.model_copy(update={"messages": _con_sistema(peticion.messages)})
             if peticion.model in (ollama or []):
                 motor = "ollama"
             elif any(m["key"] == peticion.model for m in (lmstudio or [])):
