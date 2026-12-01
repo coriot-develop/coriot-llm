@@ -27,3 +27,28 @@ def test_la_mascota_se_sirve_como_png(cliente):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
     assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert 'src="/subir/mascota.png"' in cliente.get("/subir").text
+
+
+# ---- mascota por tema (TEMA en el Compose) ----
+from app import subidas as _subidas
+
+
+def test_la_mascota_por_defecto_es_la_estandar(cliente, monkeypatch):
+    monkeypatch.delenv("TEMA", raising=False)
+    r = cliente.get("/subir/mascota.png")
+    assert r.content == (_subidas.MASCOTAS / "estandar.png").read_bytes()
+    assert r.headers["cache-control"] == "no-cache"
+
+
+def test_la_mascota_sigue_el_tema(cliente, monkeypatch):
+    for tema in ("navidad", "halloween"):
+        monkeypatch.setenv("TEMA", tema)
+        assert cliente.get("/subir/mascota.png").content == (_subidas.MASCOTAS / f"{tema}.png").read_bytes()
+
+
+def test_un_tema_desconocido_o_raro_usa_la_estandar(cliente, monkeypatch):
+    estandar = (_subidas.MASCOTAS / "estandar.png").read_bytes()
+    for tema in ("no-existe", "../secrets/x", "navidad/../../x", ""):
+        monkeypatch.setenv("TEMA", tema)
+        r = cliente.get("/subir/mascota.png")
+        assert r.status_code == 200 and r.content == estandar

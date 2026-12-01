@@ -727,7 +727,7 @@ async def borrar_documento(doc_id: int, alcance: Literal["version", "todas"],
 PAGINA = Path(__file__).with_name("pagina_subir.html")
 CABECERAS_PAGINA = {
     # Todo (HTML, estilos y código) va en el mismo archivo y solo habla con esta misma API.
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';"
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:;"
                                " img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none';"
                                " form-action 'self'",
     "X-Content-Type-Options": "nosniff",
@@ -742,9 +742,21 @@ async def pagina():
     return HTMLResponse(PAGINA.read_text(encoding="utf-8"), headers=CABECERAS_PAGINA)
 
 
-MASCOTA = Path(__file__).with_name("mascota.png")
+MASCOTAS = Path(__file__).with_name("mascotas")
+
+
+def ruta_mascota() -> Path:
+    """Mascota del tema activo (variable TEMA, la misma que elige el tema de Open WebUI).
+    Si el tema no existe o el nombre no es válido, se usa la estándar."""
+    tema = os.environ.get("TEMA", "estandar").strip()
+    if tema and all(c.isalnum() or c in "-_" for c in tema):
+        ruta = MASCOTAS / f"{tema}.png"
+        if ruta.is_file():
+            return ruta
+    return MASCOTAS / "estandar.png"
 
 
 @router.get("/mascota.png", include_in_schema=False)
 async def mascota():
-    return FileResponse(MASCOTA, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+    # no-cache: el navegador revalida (respuesta 304 si no cambió), así un cambio de tema se ve al recargar
+    return FileResponse(ruta_mascota(), media_type="image/png", headers={"Cache-Control": "no-cache"})
