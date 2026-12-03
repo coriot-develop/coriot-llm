@@ -1,0 +1,7 @@
+# Entorno y cachés
+.venv/
+__pycache__/
+*.pyc
+
+# Copias de seguridad temporales
+*.bak*

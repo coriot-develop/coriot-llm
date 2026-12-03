@@ -1,0 +1,18 @@
+  ingesta:
+    build:
+      context: ../ingest
+      dockerfile: Dockerfile.servicio
+    image: coriot-ingesta:latest
+    network_mode: host
+    restart: unless-stopped
+    user: "1000:1000"
+    stop_grace_period: 2m
+    depends_on:
+      rag-db:
+        condition: service_healthy
+    volumes:
+      - /home/coriot-ia/.cache/huggingface:/modelos:ro
+      - /home/coriot-ia/coriot_ia/secrets/postgres_rag_app_password.txt:/run/secrets/postgres_rag_app_password:ro
+      - /home/coriot-ia/coriot_ia/data/subidas:/home/coriot-ia/coriot_ia/data/subidas
+      - /home/coriot-ia/coriot_ia/data/documentos:/home/coriot-ia/coriot_ia/data/documentos
+

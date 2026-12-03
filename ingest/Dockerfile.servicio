@@ -1,0 +1,13 @@
+# Servicio de ingesta de Coriot_IA: procesa la cola de subidas (Docling en CPU, vectores con Ollama).
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES="" \
+    HF_HOME=/modelos HF_HUB_OFFLINE=1 HOME=/tmp
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /srv
+RUN pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+COPY requirements-servicio.txt .
+RUN pip install --no-cache-dir -r requirements-servicio.txt
+COPY --chmod=644 *.py ./
+USER 1000:1000
+CMD ["python", "servicio.py"]
