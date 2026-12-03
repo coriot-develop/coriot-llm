@@ -1,0 +1,2 @@
+fecha,etiqueta,modelo,modelo_real,motor,usuarios,errores,max_tokens,ttft_mediana_s,ttft_max_s,total_mediana_s,total_max_s,duracion_s,tokens_aprox,tok_s_agregado,vram_max_mib,gpu_media_pct,potencia_max_w,cpu_media_pct,ram_max_gib,detalle_errores
+2026-11-04T12:26:13,humo,gemma4:12b,gemma4:12b,ollama,1,0,400,0.09,0.09,0.39,0.39,0.39,25,64.2,9831,0,33.6,19.0,5.57,

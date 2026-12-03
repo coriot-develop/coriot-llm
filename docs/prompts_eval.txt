@@ -1,0 +1,32 @@
+# PREGUNTAS DE PRUEBA (robótica y mecatrónica). Cada prueba se separa con una línea que contiene solo ---
+# La primera línea de cada prueba es su identificador; el resto es la pregunta.
+
+[ES-1] Concepto
+Explica con tus palabras la diferencia entre cinemática directa y cinemática inversa en un brazo robótico, y da un ejemplo de por qué la cinemática inversa puede tener varias soluciones o ninguna.
+---
+[ES-2] Calculo
+Un motor DC de imanes permanentes tiene una constante de par Kt = 0,05 N·m/A y una resistencia de armadura R = 2 Ω. Se alimenta con 12 V y el rotor está bloqueado (no gira). Calcula la corriente y el par de arranque, y muestra los pasos.
+---
+[EN-1] Concept with a constraint
+Explain how a PID controller works and what happens to the response if the integral gain is too high. Answer in no more than 5 sentences.
+---
+[CRUZADA] Texto en ingles, pregunta en espanol
+Texto:
+I2C uses two wires, SDA and SCL, shared by all the devices on the bus, and each device is selected by a 7-bit address. SPI uses three shared signals (MOSI, MISO and SCK) plus one chip-select line for every slave, so each extra slave needs one more pin on the microcontroller. SPI is usually faster, while I2C is simpler to wire when many devices are used.
+
+Pregunta: Según el texto, ¿qué protocolo necesita más pines para conectar 4 esclavos a un microcontrolador y cuántos pines necesita cada uno en total?
+---
+[CODIGO-1] Escribir codigo
+Escribe en Python una función que reciba una lista de lecturas de un sensor y un tamaño de ventana n, y devuelva la lista del promedio móvil. Maneja el caso en que n sea mayor que la longitud de la lista e incluye un ejemplo de uso.
+---
+[CODIGO-2] Corregir codigo
+Este código de Arduino debería devolver el promedio de dos lecturas, pero con a = 3 y b = 2 devuelve 2 en lugar de 2.5. Explica el error y corrígelo.
+
+float promedio(int a, int b) {
+  return (a + b) / 2;
+}
+---
+[RESUMEN] Resumen fiel
+Resume el siguiente texto en 3 viñetas, sin añadir información que no esté en él:
+
+Un robot móvil de interiores combina varios sensores para navegar. El sensor ultrasónico de la serie U-200 mide distancias entre 2 cm y 4 m, cuesta unos 5 dólares y es poco fiable frente a superficies blandas como cortinas, porque absorben el sonido. El LIDAR 2D L-360 barre 360 grados con un alcance de 12 m y una frecuencia de 10 giros por segundo, pero cuesta unos 100 dólares y consume 2,5 W, lo que importa en robots con batería pequeña. La cámara de profundidad D-500 entrega una nube de puntos hasta 5 m y permite reconocer obstáculos con forma compleja, aunque su desempeño baja con luz solar directa. Por eso el equipo decidió usar ultrasonidos como seguro de proximidad, el LIDAR para el mapa y la cámara solo en pasillos con poca luz solar.

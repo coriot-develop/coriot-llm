@@ -1,0 +1,140 @@
+services:
+  api:
+    build: ../api
+    network_mode: host
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      OLLAMA_URL: http://127.0.0.1:11434
+      API_HOST: 0.0.0.0
+      # Tema de la mascota de /subir (el mismo de Open WebUI, en compose/.env)
+      TEMA: ${TEMA:-estandar}
+    volumes:
+      - /home/coriot-ia/coriot_ia/secrets/api_keys.json:/run/secrets/api_keys.json:ro
+      - /home/coriot-ia/coriot_ia/secrets/postgres_rag_app_password.txt:/run/secrets/postgres_rag_app_password:ro
+      - /home/coriot-ia/coriot_ia/secrets/sesiones_clave.txt:/run/secrets/sesiones_clave:ro
+      - /home/coriot-ia/coriot_ia/data/subidas:/home/coriot-ia/coriot_ia/data/subidas
+      - /home/coriot-ia/coriot_ia/data/documentos:/home/coriot-ia/coriot_ia/data/documentos
+
+  openwebui:
+    # Imagen derivada: solo quita el sufijo "(Open WebUI)" (ver openwebui/Dockerfile)
+    build: ./openwebui
+    image: coriot/openwebui:v0.11.4-coriot1
+    network_mode: host
+    restart: unless-stopped
+    env_file:
+      - /home/coriot-ia/coriot_ia/secrets/openwebui.env
+    environment:
+      PORT: "3000"
+      # La configuración vive aquí, no en su base de datos
+      ENABLE_PERSISTENT_CONFIG: "False"
+      # Solo nuestra API
+      ENABLE_OPENAI_API: "True"
+      OPENAI_API_BASE_URL: http://127.0.0.1:8000/v1
+      ENABLE_OLLAMA_API: "False"
+      ENABLE_DIRECT_CONNECTIONS: "False"
+      # Cuentas: las crea el administrador; reenvío del usuario a la API
+      ENABLE_SIGNUP: "False"
+      ENABLE_FORWARD_USER_INFO_HEADERS: "True"
+      # Funciones propias de Open WebUI que no usamos
+      ENABLE_WEB_SEARCH: "False"
+      ENABLE_IMAGE_GENERATION: "False"
+      ENABLE_CODE_EXECUTION: "False"
+      ENABLE_CODE_INTERPRETER: "False"
+      ENABLE_MEMORIES: "False"
+      ENABLE_COMMUNITY_SHARING: "False"
+      ENABLE_EVALUATION_ARENA_MODELS: "False"
+      # Tareas en segundo plano que gastarían GPU
+      ENABLE_TITLE_GENERATION: "True"
+      TASK_MODEL_EXTERNAL: "gemma4:12b"
+      TITLE_GENERATION_PROMPT_TEMPLATE: |
+        ### Tarea:
+        Escribe un título breve, de 3 a 5 palabras, que resuma de qué trata la conversación.
+        ### Reglas:
+        - Escribe el título en el mismo idioma del mensaje del usuario (normalmente español).
+        - Sin emojis, sin comillas y sin punto final.
+        - Prioriza la claridad: que se entienda el tema de un vistazo.
+        - Responde únicamente con un objeto JSON, sin texto antes ni después y sin bloques de código.
+        ### Formato:
+        {"title": "título breve aquí"}
+        ### Conversación:
+        <chat_history>
+        {{MESSAGES:END:2}}
+        </chat_history>
+      ENABLE_TAGS_GENERATION: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      ENABLE_AUTOCOMPLETE_GENERATION: "False"
+      ENABLE_SEARCH_QUERY_GENERATION: "False"
+      ENABLE_RETRIEVAL_QUERY_GENERATION: "False"
+      # Nada sale a internet
+      OFFLINE_MODE: "True"
+      ENABLE_VERSION_UPDATE_CHECK: "False"
+      ANONYMIZED_TELEMETRY: "False"
+      SCARF_NO_ANALYTICS: "true"
+      DO_NOT_TRACK: "true"
+      # Marca de Coriot IA
+      WEBUI_NAME: "Coriot IA"
+      DEFAULT_PROMPT_SUGGESTIONS: "[]"
+    volumes:
+      - openwebui-data:/app/backend/data
+      # Tema visual: se elige con TEMA en compose/.env (ver openwebui/TEMAS.md)
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.png:/app/build/favicon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.png:/app/build/static/favicon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.ico:/app/build/static/favicon.ico:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.svg:/app/build/static/favicon.svg:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon-96x96.png:/app/build/static/favicon-96x96.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/apple-touch-icon.png:/app/build/static/apple-touch-icon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/logo.png:/app/build/static/logo.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/splash.png:/app/build/static/splash.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/splash-dark.png:/app/build/static/splash-dark.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/web-app-manifest-192x192.png:/app/build/static/web-app-manifest-192x192.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/web-app-manifest-512x512.png:/app/build/static/web-app-manifest-512x512.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/site.webmanifest:/app/build/static/site.webmanifest:ro
+      - ./openwebui/temas/${TEMA:-estandar}/custom.css:/app/build/static/custom.css:ro
+      # Tipografías oficiales (no cambian con el tema)
+      - ./openwebui/fuentes:/app/backend/open_webui/static/fuentes:ro
+
+  rag-db:
+    # PostgreSQL 18 + pgvector 0.8.7, versión fijada
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    restart: unless-stopped
+    # Solo en el propio equipo: Docker se salta ufw, por eso 127.0.0.1
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: coriot_rag
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    # Memoria compartida para construir índices HNSW en paralelo
+    shm_size: 256mb
+    volumes:
+      # Desde PostgreSQL 18 se monta la carpeta padre
+      - rag-pgdata:/var/lib/postgresql
+      - /home/coriot-ia/coriot_ia/secrets/postgres_admin_password.txt:/run/secrets/postgres_admin_password:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d coriot_rag"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ingesta:
+    build:
+      context: ../ingest
+      dockerfile: Dockerfile.servicio
+    image: coriot-ingesta:latest
+    network_mode: host
+    restart: unless-stopped
+    user: "1000:1000"
+    stop_grace_period: 2m
+    depends_on:
+      rag-db:
+        condition: service_healthy
+    volumes:
+      - /home/coriot-ia/.cache/huggingface:/modelos:ro
+      - /home/coriot-ia/coriot_ia/secrets/postgres_rag_app_password.txt:/run/secrets/postgres_rag_app_password:ro
+      - /home/coriot-ia/coriot_ia/data/subidas:/home/coriot-ia/coriot_ia/data/subidas
+      - /home/coriot-ia/coriot_ia/data/documentos:/home/coriot-ia/coriot_ia/data/documentos
+
+volumes:
+  openwebui-data:
+  rag-pgdata:

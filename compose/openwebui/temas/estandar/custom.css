@@ -1,0 +1,225 @@
+/* =====================================================================
+   Coriot IA — tema "estandar" para Open WebUI
+   Para crear un tema de temporada: copia esta carpeta y cambia SOLO
+   los colores del bloque "PALETA" (y las imágenes, si quieres).
+   ===================================================================== */
+
+html:root {
+  /* ---------- PALETA (lo único que hay que tocar en otro tema) ---------- */
+  --coriot-acento: #C14894;        /* Magenta: botones y selección         */
+  --coriot-acento-hover: #A93A80;  /* Magenta un poco más oscuro          */
+  --coriot-secundario: #56ACDE;    /* Azul digital: enlaces y detalles    */
+  --coriot-texto-sobre-acento: #FFFFFF;
+
+  /* Escala de grises teñida de Azul ITM (#102D69) y Gris pizarra (#2F2F2F).
+     Open WebUI pinta TODO con esta escala: 950/900/850 son los fondos del
+     tema oscuro y 50/100 los del tema claro.                              */
+  --color-gray-50:  #F5F7FB;
+  --color-gray-100: #EBEFF6;
+  --color-gray-200: #D9DFEB;
+  --color-gray-300: #BEC7D9;
+  --color-gray-400: #96A2BC;
+  --color-gray-500: #6B7896;
+  --color-gray-600: #4A5878;
+  --color-gray-700: #2E3D60;
+  --color-gray-800: #1F2E52;
+  --color-gray-850: #182646;
+  --color-gray-900: #111E3C;
+  --color-gray-950: #0B1530;
+}
+
+/* ---------------- Acentos ---------------- */
+
+::selection {
+  background: var(--coriot-acento);
+  color: var(--coriot-texto-sobre-acento);
+}
+
+textarea, [contenteditable="true"] {
+  caret-color: var(--coriot-acento);
+}
+
+/* Botón de enviar mensaje */
+#send-message-button:not(:disabled) {
+  background-color: var(--coriot-acento) !important;
+  color: var(--coriot-texto-sobre-acento) !important;
+}
+#send-message-button:not(:disabled):hover {
+  background-color: var(--coriot-acento-hover) !important;
+}
+
+/* Enlaces dentro de las respuestas (por ejemplo, las fuentes del RAG) */
+#messages-container a,
+.markdown-prose a {
+  color: var(--coriot-secundario);
+}
+
+/* Barra de desplazamiento */
+::-webkit-scrollbar-thumb {
+  background-color: var(--color-gray-700);
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--coriot-secundario);
+}
+
+/* =====================================================================
+   v2 (2026-11-30): textos más claros, borde luminoso, Nuevo Chat,
+   mascota del centro más grande (sin ondas de fondo ni brillo en la caja). Solo tema oscuro.
+   Para volver a la versión anterior: TEMA=estandar-v1 en compose/.env
+   ===================================================================== */
+
+/* ---- Textos: los grises del tema oscuro pasan a casi blancos ---- */
+html.dark {
+  --color-gray-300: #E6EBF4;
+  --color-gray-400: #CDD5E5;
+  --color-gray-500: #A9B5CC;
+}
+
+/* ---- Borde luminoso del cuadro de texto (azul digital -> magenta) ---- */
+html.dark #message-input-container {
+  border: 1.5px solid transparent !important;
+  background:
+    linear-gradient(#15244A, #15244A) padding-box,
+    linear-gradient(90deg, var(--coriot-secundario), var(--coriot-acento)) border-box !important;
+  box-shadow: none !important;
+}
+html:not(.dark) #message-input-container {
+  border-color: var(--coriot-secundario) !important;
+}
+
+/* ---- Nuevo Chat resaltado en azul claro y suave ---- */
+#sidebar-new-chat-button {
+  background-color: rgba(86, 172, 222, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(86, 172, 222, 0.30);
+}
+#sidebar-new-chat-button:hover {
+  background-color: rgba(86, 172, 222, 0.24) !important;
+}
+
+/* ---- Mascota del centro (avatar del modelo en la pantalla de inicio) ---- */
+img[class*="@sm:size-10"][src*="/models/model/profile/image"] {
+  width: 4.5rem !important;
+  height: 4.5rem !important;
+}
+
+/* =====================================================================
+   Tipografías oficiales de CORIOTLAB (libro de marca, 2025)
+   Archivos en compose/openwebui/fuentes/, servidos en /static/fuentes/
+   ===================================================================== */
+@font-face { font-family: "Coriot Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/static/fuentes/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Coriot Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/static/fuentes/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Coriot Museo"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/static/fuentes/museomoderno-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Coriot Museo"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/static/fuentes/museomoderno-latin-ext-700-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: "Coriot Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/static/fuentes/space-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Coriot Mono"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/static/fuentes/space-mono-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: "Coriot Mono"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/static/fuentes/space-mono-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Coriot Mono"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("/static/fuentes/space-mono-latin-ext-700-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1EFF; }
+
+/* Cuerpo de texto: Inter */
+html, body, button, input, textarea, select {
+  font-family: "Coriot Inter", Inter, system-ui, sans-serif;
+}
+/* Títulos dentro de las respuestas: Museo Moderno */
+.markdown-prose h1, .markdown-prose h2, .markdown-prose h3 {
+  font-family: "Coriot Museo", "Coriot Inter", sans-serif;
+  font-weight: 700;
+}
+/* Código y términos técnicos: Space Mono */
+.cm-editor .cm-scroller, .cm-gutters, code, pre, kbd {
+  font-family: "Coriot Mono", ui-monospace, monospace !important;
+}
+
+/* ---- Bloques de código: azul muy oscuro en lugar de negro ---- */
+html.dark {
+  --coriot-codigo: #0A1430;
+}
+html.dark .cm-editor,
+html.dark .cm-editor .cm-gutters {
+  background-color: var(--coriot-codigo) !important;
+  border-color: transparent !important;
+}
+html.dark .cm-editor .cm-activeLine,
+html.dark .cm-editor .cm-activeLineGutter {
+  background-color: rgba(86, 172, 222, 0.08) !important;
+}
+/* Barra superior del bloque (lenguaje, Plegar, Guardar, Copiar...) */
+html.dark div.rounded-2xl:has(> div[class*="language-"]) {
+  background-color: var(--coriot-codigo);
+  border-color: rgba(86, 172, 222, 0.25) !important;
+}
+html.dark div.rounded-2xl:has(> div[class*="language-"]) [class*="bg-black"] {
+  background-color: var(--coriot-codigo) !important;
+}
+
+/* =====================================================================
+   Pantalla de inicio de sesión (solo apariencia; todo limitado a #auth-page)
+   Open WebUI la pinta siempre oscura: se usan colores fijos de la paleta.
+   ===================================================================== */
+html:has(#auth-page), body:has(#auth-page), #auth-page {
+  background-color: #111E3C !important;
+}
+/* capas negras de fondo propias de esa pantalla */
+#auth-page [class*="bg-black"] {
+  background-color: transparent !important;
+}
+/* la mascota de la esquina se oculta: se muestra dentro de la tarjeta */
+#auth-page img[src*="favicon.png"] {
+  visibility: hidden;
+}
+/* tarjeta, como la de la página de documentos */
+#auth-login-card {
+  background-color: #182646;
+  border: 1px solid #2E3D60;
+  border-top: 5px solid #C14894;
+  border-radius: 14px;
+  padding: 28px 32px 32px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+/* mascota grande dentro de la tarjeta (sigue el tema activo: estándar, Navidad...) */
+#auth-login-card::before {
+  content: "";
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 4px;
+  background: url("/static/favicon.png") center / contain no-repeat;
+}
+/* título */
+#auth-login-card .text-2xl {
+  font-family: "Coriot Museo", "Coriot Inter", sans-serif;
+  font-weight: 700;
+}
+/* campos visibles */
+#auth-login-card input:not([type="checkbox"]):not([type="radio"]) {
+  background-color: #182646 !important;
+  border: 1px solid #2E3D60 !important;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #E6EBF4;
+}
+#auth-login-card input:not([type="checkbox"]):not([type="radio"]):focus {
+  border-color: #56ACDE !important;
+}
+#auth-login-card input::placeholder {
+  color: #96A2BC !important;
+}
+/* botón de iniciar sesión */
+#auth-login-card button[type="submit"],
+#auth-login-card form button.w-full {
+  background-color: #2A5BB0 !important;
+  color: #FFFFFF !important;
+}
+#auth-login-card button[type="submit"]:hover,
+#auth-login-card form button.w-full:hover {
+  background-color: #3466BF !important;
+}

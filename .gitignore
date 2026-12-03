@@ -1,0 +1,17 @@
+# --- Nunca al repositorio: datos, claves y copias ---
+secrets/
+data/
+backups/
+.env
+*.env
+
+# --- Entornos y cachés de Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Copias de trabajo y paquetes viejos ---
+*.bak*
+*.antes-*
+*.tar.gz

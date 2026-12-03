@@ -1,0 +1,28 @@
+# Cambios para el servicio openwebui de ~/coriot_ia/compose/docker-compose.yml
+# (no es un Compose completo: son las líneas que se añaden o cambian)
+
+  openwebui:
+    # en lugar de "image: ghcr.io/open-webui/open-webui:v0.11.4":
+    build: ./openwebui
+    image: coriot/openwebui:v0.11.4-coriot1
+    # ... (lo demás del servicio se queda igual) ...
+    volumes:
+      # ... (los volúmenes que ya tiene se quedan) ...
+      # Tema visual: cambia TEMA en ~/coriot_ia/compose/.env
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.png:/app/build/favicon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.png:/app/build/static/favicon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.ico:/app/build/static/favicon.ico:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon.svg:/app/build/static/favicon.svg:ro
+      - ./openwebui/temas/${TEMA:-estandar}/favicon-96x96.png:/app/build/static/favicon-96x96.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/apple-touch-icon.png:/app/build/static/apple-touch-icon.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/logo.png:/app/build/static/logo.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/splash.png:/app/build/static/splash.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/splash-dark.png:/app/build/static/splash-dark.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/web-app-manifest-192x192.png:/app/build/static/web-app-manifest-192x192.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/web-app-manifest-512x512.png:/app/build/static/web-app-manifest-512x512.png:ro
+      - ./openwebui/temas/${TEMA:-estandar}/site.webmanifest:/app/build/static/site.webmanifest:ro
+      - ./openwebui/temas/${TEMA:-estandar}/custom.css:/app/build/static/custom.css:ro
+
+# Y en secrets/openwebui.env:
+#   WEBUI_NAME=Coriot IA
+#   DEFAULT_PROMPT_SUGGESTIONS=[]
