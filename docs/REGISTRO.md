@@ -176,3 +176,12 @@
 - Open WebUI: custom.css de estandar con la pantalla de inicio de sesión en tarjeta (fondo #111E3C, tarjeta #182646 con línea magenta, mascota del tema en ::before, campos con borde, botón #2A5BB0); aplicado con --force-recreate.
 - Verificado en el navegador: los tres temas en el chat y en /subir, modo claro y oscuro, fuentes cargadas, huella de la mascota servida igual a la del tema activo.
 - Documento técnico: el usuario actualiza a mano el párrafo «Temas por época» de la sección 7 con el comando para ambos servicios.
+
+## 2026-12-03 — Repositorio unido y subido a GitHub
+- Copia previa de los historiales en backups/git-antes-unir (api_git.tar.gz e ingest_git.tar.gz, más las carpetas .git originales como api.git e ingest.git).
+- Instalado git-filter-repo 2.38.0 (apt) para mover cada historial a su subcarpeta; api tenía 25 commits (rama main) e ingest 4 (rama master); unidos con el commit 8f2a9ae.
+- .gitignore en la raíz y compose/.env.example (TEMA=estandar); commit 3b521a6 con compose y docs (31 commits en total).
+- Identidad global de git del usuario coriot-ia: coriot-ia <coriot-ia@localhost>.
+- Llave ~/.ssh/id_ed25519_github (ed25519, con passphrase) registrada en la cuenta de GitHub del usuario como "Workstation Coriot IA"; ~/.ssh/config usa esa llave para github.com. Remoto origin git@github.com:coriot-develop/coriot-llm.git; primer push correcto y main enlazada con origin/main.
+- Revisión antes de subir: ningún valor secreto en los archivos nuevos; los enlaces simbólicos de los temas son relativos.
+- Pendiente opcional: README en la raíz del repositorio.
