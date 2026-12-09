@@ -280,3 +280,15 @@ Rúbrica por respuesta: exactitud, completitud y sin invenciones, de 0 a 2 cada 
 | gemma4:12b | 60/72 (83 %) | 71,5 s | 0,5-3,4 s |
 | qwen3.5:9b | 47/72 (65 %) | 128,8 s | 0,7-3,2 s |
 Ambos leen muy bien tablas, cifras y diagramas de bloques (preguntas 9, 10 y 12 perfectas, incluido el cálculo de la reducción del 71 % del RMSE). Punto débil común: leer código en capturas de pantalla (los dos confundieron los modos RAW, WRAW y WCALIBRATED e inventaron funciones). En la foto real los dos especulan sobre qué es cada equipo; qwen mucho más (LiDAR, PLC, puertos inexistentes) y añade saludos y ofrecimientos innecesarios. La primera palabra llega en menos de 3,5 s con imágenes, dentro del criterio de 15 s. La pregunta 4 se redactó de forma ambigua y se corrigió en el CSV después de esta ejecución.
+
+## 2026-12-09 — coriot-documentos con imágenes (Open WebUI, pregunta «¿Hemos trabajado con algo como esto en el laboratorio?»)
+| Prueba | Versión | Resultado |
+|---|---|---|
+| Diagrama de flujo | manual y v0.8.0 | SpectraNode, pp. 5-7; afirmativo y correcto; primera palabra unos 6 s |
+| Gráfica de espectros | manual y v0.8.0 | SpectraNode, pp. 8-9 (Figura 3, verificado por el usuario); la descripción salió cortada en la v0.8.0 |
+| Foto del montaje | manual | SpectraNode, pp. 3-4, pero afirmó que la caja dorada (OHSP-350C) era el AS7265x |
+| Foto del montaje | v0.8.0 | condicional y sin identificar la caja; citó además trabajos de carbono orgánico y paneles solares como relleno |
+| Foto del montaje | v0.8.1 | solo SpectraNode; escribió «[Descripción de la imagen]» como cita |
+| Foto del montaje | v0.8.2 | sin cita falsa, pero el relleno de paneles solares volvió: la misma foto da respuestas distintas en cada intento |
+| Foto del montaje con pista («¿es este el montaje de medición espectral?») | v0.8.2 | solo SpectraNode, en condicional, prudente con la Figura 1 |
+Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin texto encuentra el documento correcto, pero puede añadir trabajos parecidos salvo que la pregunta dé una pista.

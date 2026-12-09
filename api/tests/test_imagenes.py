@@ -45,8 +45,11 @@ def test_auto_con_imagen_usa_vision(cliente, auth, motores):
     assert r.json()["coriot"]["perfil"] == "vision"
 
 
-def test_coriot_documentos_rechaza_imagen(cliente, auth, motores):
-    cuerpo = {"model": "coriot-documentos", "messages": _con_imagen()}
+def test_coriot_documentos_rechaza_mas_de_tres_imagenes(cliente, auth, motores):
+    mensaje = _con_imagen()[0]
+    mensaje["content"] += [{"type": "image_url", "image_url": {"url": IMG}}] * 3
+    cuerpo = {"model": "coriot-documentos", "messages": [mensaje]}
     r = cliente.post("/v1/chat/completions", json=cuerpo, headers=auth)
     assert r.status_code == 400
-    assert "auto" in r.json()["detail"]
+    assert "3 imágenes" in r.json()["detail"]
+    assert motores.llamada("/api/chat") is None

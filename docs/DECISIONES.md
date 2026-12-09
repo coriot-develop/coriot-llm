@@ -217,3 +217,6 @@ La página de subida (/subir) usa una mascota distinta a la del chat (el robot c
 
 ## 2026-12-09 — Modelo para imágenes
 gemma4:12b es el modelo para consultas con imágenes (60/72 frente a 47/72 de qwen3.5:9b, y casi la mitad del tiempo). Para preguntar por código se recomienda a los usuarios pegar el texto en lugar de una captura de pantalla.
+
+## 2026-12-09 — coriot-documentos con imágenes
+Se eligió describir la imagen con gemma y buscar con la descripción (sin modelos ni servicios nuevos), y se descartó por ahora la búsqueda por imagen con embeddings multimodales (reprocesar todos los documentos y otro modelo en VRAM). Hasta 3 imágenes por mensaje y se muestra al usuario la descripción usada para buscar. Se acepta la v0.8.2 sin más reglas: con fotos sin texto se recomienda dar una pista en la pregunta. Bajar la temperatura de las respuestas de coriot-documentos queda como mejora futura aparte, porque afecta a todo el RAG y exige repetir la evaluación de las 27 preguntas.

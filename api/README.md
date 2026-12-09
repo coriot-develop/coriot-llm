@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.7.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.8.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -122,7 +122,7 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 
 ## Pruebas automáticas
 
-91 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
+115 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
 
     tools/correr_pruebas.sh
 
@@ -198,7 +198,7 @@ En `POST /v1/chat/completions`, el `content` de un mensaje puede ser texto o una
 - Solo se aceptan imágenes adjuntas (`data:image/...`). Un enlace a internet devuelve 422, para que el servidor no descargue nada de fuera.
 - La API envía la imagen a Ollama en el campo `images` y a LM Studio en formato OpenAI. Quita el bloque `<attached_files>` que añade Open WebUI.
 - Con `auto`, si algún mensaje de la conversación trae una imagen se usa el perfil `vision`.
-- `coriot-documentos` todavía no admite imágenes: responde 400 e indica usar `auto`.
+- `coriot-documentos` admite imágenes desde la v0.8.0: ver «Preguntar a los documentos con una imagen».
 - La API no guarda las imágenes; Open WebUI sí conserva el archivo adjunto junto al historial del chat.
 
 ## Mensaje de sistema (desde v0.7.2)
@@ -206,3 +206,15 @@ En `POST /v1/chat/completions`, el `content` de un mensaje puede ser texto o una
 Para los modelos de chat (no para `coriot-documentos`, que tiene sus propias reglas), la API antepone el texto de `config/sistema.txt`: le dice al modelo qué es Coriot IA y qué puede hacer (solo texto, ve imágenes pero no las genera, sin herramientas ni internet). Si el cliente envía su propio mensaje de sistema, se unen en uno solo con el de Coriot delante.
 
 Para cambiarlo se edita `config/sistema.txt` y se reconstruye la API (`sudo docker compose up -d --build api` en `~/coriot_ia/compose`). Si el archivo está vacío o no existe, no se añade nada. La ruta se puede cambiar con la variable `SISTEMA_RUTA`.
+
+## Preguntar a los documentos con una imagen (desde v0.8.0)
+
+Con el modelo `coriot-documentos` se pueden adjuntar hasta 3 imágenes por mensaje (con más, error 400). La API:
+
+1. Pide a gemma4:12b una descripción en texto plano de cada imagen: nombres, cifras y textos visibles, unas 200 palabras como máximo, temperatura 0 y sin razonamiento. Desde la v0.8.1 el código limpia el formato (negritas, viñetas, LaTeX) y el tope es de 500 tokens para que no se corte.
+2. Busca en la base con la pregunta más la descripción.
+3. gemma responde viendo la imagen y los fragmentos, con reglas extra: relacionar la imagen solo en lo que los fragmentos permiten afirmar; hablar en condicional si la relación depende solo del aspecto de la imagen; no afirmar qué es un objeto cuyo nombre no se lea en ella; citar solo fragmentos directamente relacionados; y no poner cita a lo que sale de la imagen.
+
+Al final de la respuesta aparece la descripción usada para buscar. Si la descripción falla, se busca solo con el texto y se avisa. Solo cuentan las imágenes del último mensaje: las preguntas de seguimiento sin imagen funcionan como siempre. La descripción añade unos segundos antes de la primera palabra (unos 6 s en total en las pruebas).
+
+Recomendación de uso: funciona muy bien con diagramas, gráficas y tablas que tienen nombres o cifras. Con fotos sin texto, conviene dar una pista en la pregunta (por ejemplo, «¿es este el montaje de medición espectral?»); sin ella, la respuesta puede añadir trabajos parecidos que no vienen al caso.

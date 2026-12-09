@@ -88,7 +88,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.7.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.8.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 
 
@@ -421,7 +421,7 @@ class _Limpieza:
             limite.release()
 
 
-async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None):
+async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, cola=""):
     id_ = f"chatcmpl-{uuid.uuid4().hex}"
     creado = int(time.time())
     p_tok = g_tok = 0
@@ -445,6 +445,8 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None):
             fuentes = rag.seccion_fuentes("".join(texto_total), fragmentos)
             if fuentes:
                 yield _fragmento(id_, creado, p.model, {"content": fuentes})
+        if cola:
+            yield _fragmento(id_, creado, p.model, {"content": cola})
         yield _fragmento(id_, creado, p.model, {}, fin=fin)
         yield "data: [DONE]\n\n"
     except (asyncio.CancelledError, GeneratorExit):
@@ -472,8 +474,13 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None):
 async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
     es_rag = peticion.model == rag.MODELO_RAG
     fragmentos = None
+    cola = ""
+    imagenes_rag = rag.imagenes_ultima(peticion.messages) if es_rag else []
+    if len(imagenes_rag) > rag.MAX_IMAGENES:
+        raise HTTPException(400, f"coriot-documentos admite como máximo {rag.MAX_IMAGENES} imágenes por mensaje")
     try:
-        es_auto, perfil_pedido = (True, "general") if es_rag else perfil_de_modelo(peticion.model)
+        perfil_rag = "vision" if imagenes_rag else "general"
+        es_auto, perfil_pedido = (True, perfil_rag) if es_rag else perfil_de_modelo(peticion.model)
     except ValueError as e:
         raise HTTPException(400, str(e))
     perfil = None
@@ -495,14 +502,19 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                     raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
                 peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
             if es_rag:
-                if any(m.imagenes for m in peticion.messages):
-                    raise HTTPException(400, "coriot-documentos todavía no admite imágenes; para preguntar sobre una imagen usa el modelo auto")
+                descripcion = await rag.describir_imagenes(client, imagenes_rag) if imagenes_rag else None
                 try:
-                    fragmentos = await rag.recuperar_conversacion(client, peticion.messages)
+                    fragmentos = await rag.recuperar_conversacion(client, peticion.messages, descripcion)
                 except Exception as e:
                     log.warning("rag usuario=%s error=%s", usuario, type(e).__name__)
                     raise HTTPException(503, "La base de conocimiento no responde")
-                mensajes = [Mensaje(**m) for m in rag.armar_mensajes(peticion.messages, fragmentos)]
+                armados = rag.armar_mensajes(peticion.messages, fragmentos, descripcion, bool(imagenes_rag))
+                mensajes = [Mensaje(**m) for m in armados]
+                if imagenes_rag:
+                    # model_dump excluye las imágenes: se devuelven al último mensaje del usuario
+                    i = max(k for k, m in enumerate(mensajes) if m.role == "user")
+                    mensajes[i] = mensajes[i].model_copy(update={"imagenes": imagenes_rag})
+                    cola = rag.seccion_imagen(descripcion)
                 peticion = peticion.model_copy(update={"messages": mensajes})
             if not es_rag:
                 peticion = peticion.model_copy(update={"messages": _con_sistema(peticion.messages)})
@@ -533,7 +545,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             limpieza = _Limpieza(client, respuesta_motor, motor, peticion.model)
             entregado = True
             return StreamingResponse(
-                _emitir(limpieza, motor, peticion, perfil, usuario, inicio, fragmentos),
+                _emitir(limpieza, motor, peticion, perfil, usuario, inicio, fragmentos, cola),
                 media_type="text/event-stream; charset=utf-8",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
                 background=BackgroundTask(limpieza),
@@ -545,7 +557,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                 _lm_sale(peticion.model)
             limite.release()
     if fragmentos is not None:
-        contenido += rag.seccion_fuentes(contenido, fragmentos)
+        contenido += rag.seccion_fuentes(contenido, fragmentos) + cola
     log.info(
         "chat usuario=%s perfil=%s modelo=%s motor=%s rag=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
         usuario, perfil or "-", peticion.model, motor, len(fragmentos) if fragmentos is not None else "-",

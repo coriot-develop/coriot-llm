@@ -28,6 +28,27 @@ MODELO_REFORMULAR = os.getenv("RAG_MODELO_REFORMULAR", "gemma4:12b")
 NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 SIN_EVIDENCIA = "No encontré evidencia suficiente en los documentos del laboratorio para responder esa pregunta."
 
+# Preguntas con imagen (v0.8.0): gemma describe la imagen y la descripción se usa para buscar.
+MODELO_DESCRIBIR = os.getenv("RAG_MODELO_DESCRIBIR", MODELO_REFORMULAR)
+MAX_IMAGENES = int(os.getenv("RAG_MAX_IMAGENES", "3"))
+DESCRIBIR = (
+    "Describe con detalle esta imagen para poder buscarla en documentos: escribe todos los nombres de equipos, "
+    "sensores, modelos y placas, todas las cifras y todos los textos que aparezcan, y explica brevemente qué "
+    "proceso muestra. No añadas nada que no se vea en la imagen. Usa como máximo 200 palabras. "
+    "Escribe texto corrido, sin formato: sin negritas, viñetas, títulos ni fórmulas."
+)
+# Símbolos LaTeX que gemma suele escribir en las descripciones (v0.8.1).
+LATEX = {"rightarrow": "→", "to": "→", "leftarrow": "←", "lambda": "λ", "mu": "µ", "times": "×",
+         "pm": "±", "approx": "≈", "degree": "°", "circ": "°", "sim": "~", "Delta": "Δ", "alpha": "α"}
+PREGUNTA_IMAGEN = "¿Con qué documentos del laboratorio se relaciona esta imagen?"
+MARCA_IMAGEN = "\n\n_Imagen — "
+REGLAS_IMAGEN = """Reglas para la imagen adjunta:
+7. El usuario adjuntó una o varias imágenes. Abajo tienes su DESCRIPCIÓN AUTOMÁTICA, que se usó para buscar los fragmentos; tú también puedes ver la imagen.
+8. Relaciona la imagen con los documentos solo en lo que los fragmentos permiten afirmar, siempre con sus citas. Lo que tomes de la imagen o de su descripción no lleva cita: los números [n] son solo para los fragmentos.
+9. Si la relación se basa solo en el aspecto de la imagen (no en nombres, cifras o textos que se lean en ella y aparezcan en los fragmentos), exprésala en condicional, por ejemplo "la imagen podría corresponder a...".
+10. No afirmes qué es un objeto concreto de la imagen salvo que su nombre se lea en la imagen.
+11. Cita solo los fragmentos que se relacionan directamente con la imagen; no uses fragmentos de otros trabajos solo para hablar del laboratorio en general."""
+
 REGLAS = f"""Eres el asistente de documentos del laboratorio Coriot. Responde la pregunta del usuario usando ÚNICAMENTE la información de los FRAGMENTOS de abajo, que vienen de documentos internos del laboratorio.
 
 Reglas:
@@ -112,6 +133,11 @@ REFORMULAR = """Reescribe la ÚLTIMA pregunta del usuario para que se entienda s
 Devuelve solo la pregunta reescrita, sin comillas ni explicaciones."""
 
 
+def _sin_imagen(texto):
+    """Quita la línea de la imagen que el código añade al final de las respuestas."""
+    return texto.partition(MARCA_IMAGEN)[0]
+
+
 def _transcripcion(mensajes):
     """Conversación previa compacta (últimos 6 mensajes): respuestas recortadas, conservando la sección Fuentes."""
     previos = [m for m in mensajes[:-1] if m.role in ("user", "assistant")][-6:]
@@ -120,7 +146,7 @@ def _transcripcion(mensajes):
         if m.role == "user":
             lineas.append(f"Usuario: {m.content}")
         else:
-            cuerpo, _, fuentes = m.content.partition("**Fuentes**")
+            cuerpo, _, fuentes = _sin_imagen(m.content).partition("**Fuentes**")
             texto = cuerpo.strip()[:500]
             if fuentes:
                 texto += "\nFuentes: " + " ".join(fuentes.split())
@@ -150,11 +176,58 @@ def _unir(*listas):
     return sorted(mejor.values(), key=lambda f: f.similitud, reverse=True)[:K]
 
 
-async def recuperar_conversacion(client, mensajes):
-    """Busca con la última pregunta y, si hay conversación previa, también con la pregunta reformulada
-    (une los resultados). Si la reformulación falla, queda la búsqueda normal."""
+def imagenes_ultima(mensajes):
+    """Imágenes (data URL) del último mensaje del usuario; las de mensajes anteriores no se usan."""
+    ultimo = next((m for m in reversed(mensajes) if m.role == "user"), None)
+    return list(getattr(ultimo, "imagenes", None) or [])
+
+
+async def describir(client, url):
+    """Descripción en texto de una imagen (data URL), hecha por gemma."""
+    r = await client.post(f"{OLLAMA_URL}/api/chat", json={
+        "model": MODELO_DESCRIBIR, "stream": False, "think": False,
+        "options": {"temperature": 0, "num_ctx": NUM_CTX, "num_predict": 500},
+        "messages": [{"role": "user", "content": DESCRIBIR, "images": [url.split(",", 1)[1]]}]})
+    r.raise_for_status()
+    return limpiar_descripcion(r.json()["message"]["content"])[:2000]
+
+
+def limpiar_descripcion(texto):
+    """Texto plano en una línea: sin negritas, viñetas, títulos ni LaTeX ($\\lambda$ -> λ)."""
+    texto = re.sub(r"\\([A-Za-z]+)", lambda m: LATEX.get(m.group(1), m.group(1)), texto)
+    texto = texto.replace("$", "").replace("**", "").replace("__", "")
+    texto = re.sub(r"(?m)^\s*(?:#+|[*•])\s+", "", texto)               # títulos y viñetas al inicio de línea
+    texto = re.sub(r"(?<=\s)[*•](?=\s)", "", texto)                    # viñetas que quedaron en medio
+    return " ".join(texto.split())
+
+
+async def describir_imagenes(client, urls):
+    """Descripción de todas las imágenes, o None si alguna falla (se busca entonces solo con el texto)."""
+    t0 = time.perf_counter()
+    try:
+        textos = [await describir(client, u) for u in urls]
+    except Exception as e:
+        log.warning("rag descripcion error=%s", type(e).__name__)
+        return None
+    log.info("rag descripcion imagenes=%s tiempo=%.2fs", len(urls), time.perf_counter() - t0)
+    if len(textos) == 1:
+        return textos[0]
+    return " ".join(f"Imagen {i}: {t}" for i, t in enumerate(textos, start=1))
+
+
+def texto_busqueda(pregunta, descripcion):
+    """Lo que se vectoriza: la pregunta y, si hay imagen descrita, su descripción."""
+    if not descripcion:
+        return pregunta
+    return f"{pregunta}\n\nDescripción de la imagen: {descripcion}".strip()
+
+
+async def recuperar_conversacion(client, mensajes, descripcion=None):
+    """Busca con la última pregunta (más la descripción de la imagen, si la hay) y, si hay conversación
+    previa, también con la pregunta reformulada (une los resultados). Si la reformulación falla, queda
+    la búsqueda normal."""
     pregunta = ultima_pregunta(mensajes)
-    directos = await recuperar(client, pregunta)
+    directos = await recuperar(client, texto_busqueda(pregunta, descripcion))
     if sum(1 for m in mensajes if m.role == "user") < 2:
         return directos
     t0 = time.perf_counter()
@@ -186,20 +259,38 @@ def _sin_fuentes(m):
     para que el modelo no la imite (la añade el código al final)."""
     d = m.model_dump()
     if m.role == "assistant":
-        d["content"] = d["content"].partition("**Fuentes**")[0].rstrip()
+        d["content"] = _sin_imagen(d["content"]).partition("**Fuentes**")[0].rstrip()
     return d
 
 
-def armar_mensajes(mensajes, fragmentos):
-    """Antepone las reglas y los fragmentos numerados; conserva el resto de la conversación."""
+def armar_mensajes(mensajes, fragmentos, descripcion=None, con_imagen=False):
+    """Antepone las reglas y los fragmentos numerados; conserva el resto de la conversación.
+    Con imagen, añade sus reglas y su descripción. Las imágenes no viajan aquí (model_dump las
+    excluye): main.py se las pone de nuevo al último mensaje del usuario."""
     if fragmentos:
         contexto = "\n\n".join(
             f"[{i}] {f.titulo} ({_paginas(f)})\n{f.texto}" for i, f in enumerate(fragmentos, start=1)
         )
     else:
         contexto = "(No se encontró ningún fragmento.)"
-    sistema = {"role": "system", "content": f"{REGLAS}\n\nFRAGMENTOS:\n\n{contexto}"}
-    return [sistema] + [_sin_fuentes(m) for m in mensajes]
+    imagen = ""
+    if con_imagen:
+        texto = descripcion or "(No se pudo describir la imagen; los fragmentos se buscaron solo con el texto de la pregunta.)"
+        imagen = f"\n\n{REGLAS_IMAGEN}\n\nDESCRIPCIÓN AUTOMÁTICA DE LA IMAGEN:\n{texto}"
+    sistema = {"role": "system", "content": f"{REGLAS}{imagen}\n\nFRAGMENTOS:\n\n{contexto}"}
+    salida = [sistema] + [_sin_fuentes(m) for m in mensajes]
+    if con_imagen:
+        ultimo = max(i for i, d in enumerate(salida) if d["role"] == "user")
+        if not salida[ultimo]["content"].strip():
+            salida[ultimo]["content"] = PREGUNTA_IMAGEN
+    return salida
+
+
+def seccion_imagen(descripcion):
+    """Línea final que muestra al usuario con qué descripción se buscó (o que no se pudo describir)."""
+    if descripcion:
+        return f"{MARCA_IMAGEN}descripción usada para buscar:_ {descripcion}"
+    return f"{MARCA_IMAGEN}no se pudo describir la imagen; la búsqueda se hizo solo con el texto de la pregunta._"
 
 
 def citados(texto, n):
