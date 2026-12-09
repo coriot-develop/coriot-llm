@@ -185,3 +185,6 @@
 - Llave ~/.ssh/id_ed25519_github (ed25519, con passphrase) registrada en la cuenta de GitHub del usuario como "Workstation Coriot IA"; ~/.ssh/config usa esa llave para github.com. Remoto origin git@github.com:coriot-develop/coriot-llm.git; primer push correcto y main enlazada con origin/main.
 - Revisión antes de subir: ningún valor secreto en los archivos nuevos; los enlaces simbólicos de los temas son relativos.
 - Pendiente opcional: README en la raíz del repositorio.
+
+## 2026-12-09 — Evaluación de modelos con imágenes
+Verificado que la v0.7.1 (imágenes) y la v0.7.2 (mensaje de sistema) ya estaban en git y en GitHub, con tests/test_imagenes.py; 103 pruebas pytest pasan. Nueva herramienta api/tools/evaluar_imagenes.py (solo biblioteca estándar; streaming para medir la primera palabra; calentamiento previo por modelo). Conjunto de evaluación en data/evaluacion/imagenes/: 6 imágenes del artículo del nodo espectral (diagrama de conexiones, foto del montaje, gráfica de espectros, captura de código Arduino, tabla de resultados, diagrama de flujo) y preguntas_imagenes.csv con 12 preguntas. Ejecutada con gemma4:12b y qwen3.5:9b: 24/24 sin errores; resultados en data/evaluacion/resultados_imagenes_20261209_1010.md y .csv.

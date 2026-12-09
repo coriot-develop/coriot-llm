@@ -272,3 +272,11 @@ Método: consultas en streaming por la API, máx. 400 tokens por respuesta, 7 pr
 ## 2026-12-01 — API v0.7.2
 - pytest: 100 passed (6 nuevas de imágenes, 2 del mensaje de sistema y 1 de fuentes sin duplicar; una prueba del RAG ajustada para ejecutarse sin mensaje de sistema).
 - Real en Open WebUI: pedir una imagen con auto → explica que no puede y da alternativas; coriot-documentos con preguntas de seguimiento → una sola sección Fuentes; títulos automáticos en español.
+
+## 2026-12-09 — Evaluación con imágenes (12 preguntas, 6 imágenes, una ejecución)
+Rúbrica por respuesta: exactitud, completitud y sin invenciones, de 0 a 2 cada una (máximo 6 por pregunta, 72 por modelo); puntuó Claude y lo aprobó el usuario.
+| Modelo | Puntaje | Tiempo total | Primera palabra |
+|---|---|---|---|
+| gemma4:12b | 60/72 (83 %) | 71,5 s | 0,5-3,4 s |
+| qwen3.5:9b | 47/72 (65 %) | 128,8 s | 0,7-3,2 s |
+Ambos leen muy bien tablas, cifras y diagramas de bloques (preguntas 9, 10 y 12 perfectas, incluido el cálculo de la reducción del 71 % del RMSE). Punto débil común: leer código en capturas de pantalla (los dos confundieron los modos RAW, WRAW y WCALIBRATED e inventaron funciones). En la foto real los dos especulan sobre qué es cada equipo; qwen mucho más (LiDAR, PLC, puertos inexistentes) y añade saludos y ofrecimientos innecesarios. La primera palabra llega en menos de 3,5 s con imágenes, dentro del criterio de 15 s. La pregunta 4 se redactó de forma ambigua y se corrigió en el CSV después de esta ejecución.

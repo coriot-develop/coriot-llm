@@ -214,3 +214,6 @@ La página de subida (/subir) usa una mascota distinta a la del chat (el robot c
 - Entran api, ingest, compose (temas, fuentes, .env.example) y docs. Quedan fuera, por el .gitignore de la raíz: secrets, data, backups, .env, .venv, copias .bak y .antes-*, y los .tar.gz.
 - Los commits mantienen el autor coriot-ia <coriot-ia@localhost>; los push se hacen con la cuenta de GitHub del usuario mediante una llave SSH con passphrase que solo está en la workstation.
 - Flujo de trabajo: cada commit se sube también a GitHub con git push.
+
+## 2026-12-09 — Modelo para imágenes
+gemma4:12b es el modelo para consultas con imágenes (60/72 frente a 47/72 de qwen3.5:9b, y casi la mitad del tiempo). Para preguntar por código se recomienda a los usuarios pegar el texto en lugar de una captura de pantalla.
