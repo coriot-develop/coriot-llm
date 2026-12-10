@@ -220,3 +220,12 @@ gemma4:12b es el modelo para consultas con imágenes (60/72 frente a 47/72 de qw
 
 ## 2026-12-09 — coriot-documentos con imágenes
 Se eligió describir la imagen con gemma y buscar con la descripción (sin modelos ni servicios nuevos), y se descartó por ahora la búsqueda por imagen con embeddings multimodales (reprocesar todos los documentos y otro modelo en VRAM). Hasta 3 imágenes por mensaje y se muestra al usuario la descripción usada para buscar. Se acepta la v0.8.2 sin más reglas: con fotos sin texto se recomienda dar una pista en la pregunta. Bajar la temperatura de las respuestas de coriot-documentos queda como mejora futura aparte, porque afecta a todo el RAG y exige repetir la evaluación de las 27 preguntas.
+
+## 2026-12-10 — Archivos de texto descargables (API v0.9.0)
+- Se implementa solo el nivel más sencillo: la herramienta crear_archivo, con la que gemma4:12b (directo o vía auto) entrega archivos de texto que el usuario descarga desde un enlace. La API guarda el texto tal cual y no ejecuta nada. Quedan descartados por ahora los archivos de Office: generarlos ejecutando código del modelo exige un contenedor aislado y tiene un riesgo medio-alto; la opción intermedia (gemma entrega contenido estructurado y código fijo de la API arma el .docx o .xlsx) queda como idea si se pide.
+- Solo con gemma4:12b, que es la que se evaluó; no en qwen, LM Studio ni coriot-documentos.
+- Enlace en Markdown al final de la respuesta, sin segunda consulta al modelo. La tarjeta con botón de descarga queda para la interfaz propia (la API podrá devolver los archivos en un campo aparte).
+- Caducidad de 48 horas (elegida por el usuario), 200 KB por archivo, 3 por respuesta y solo extensiones de texto; .html excluido porque un archivo abierto en el navegador podría ejecutar código.
+- Descarga sin clave de API, protegida por un código aleatorio en el enlace y servida siempre como texto plano; solo se alcanza por la red del laboratorio y la VPN.
+- Interruptor ARCHIVOS_ACTIVO y dirección ARCHIVOS_URL_BASE en compose/.env, fuera de git; apagado, la API se comporta como la v0.8.2.
+- Punto de restauración antes del cambio: etiqueta git v0.8.2 (también en GitHub) e imagen compose-api:v0.8.2.

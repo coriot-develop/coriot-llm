@@ -2,7 +2,7 @@
 
 API interna para consultar modelos de lenguaje que se ejecutan localmente en la workstation del laboratorio. Usa un formato compatible con OpenAI.
 
-Versión 0.8.2. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
+Versión 0.9.0. Modelos disponibles: los que devuelve `GET /v1/models`, de los dos motores (hoy `gemma4:12b` y `qwen3.5:9b` en Ollama, y `qwen/qwen3.5-9b` en LM Studio).
 
 ## Dirección
 
@@ -114,6 +114,9 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 | DIR_SUBIDAS · DIR_DOCUMENTOS | ~/coriot_ia/data/subidas · ~/coriot_ia/data/documentos (montadas en la misma ruta) |
 | SUBIDAS_MODELO · SUBIDAS_MAX_MB · SUBIDAS_MAX_LOTE | gemma4:12b · 50 · 20 |
 | SESION_COOKIE_SEGURA | 0 (poner 1 cuando haya HTTPS) |
+| ARCHIVOS_ACTIVO | 0 (en compose/.env; 1 activa la herramienta crear_archivo) |
+| ARCHIVOS_URL_BASE | vacía (en compose/.env; dirección de la API vista desde el navegador, p. ej. http://<IP_DEL_SERVIDOR>:8000) |
+| ARCHIVOS_DIR · ARCHIVOS_CADUCIDAD_H · ARCHIVOS_MAX_BYTES | ~/coriot_ia/data/archivos · 48 · 204800 |
 
 ## Probar sin escribir código
 
@@ -122,7 +125,7 @@ La API corre en Docker con `network_mode: host` (para alcanzar a los motores en 
 
 ## Pruebas automáticas
 
-115 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones). Se ejecutan en un contenedor con:
+148 pruebas con pytest que simulan Ollama, LM Studio, Open WebUI y la base de datos (no usan la GPU ni las claves reales): clave ausente o falsa, listado de modelos, consulta por cada motor, carga de LM Studio con el contexto fijo, razonamiento apagado, errores 400, 404, 422, 502, 503 y 504, el modelo `coriot-documentos` (RAG) y la página de subida (sesiones, archivos, propuesta, confirmación, documentos y versiones) y la herramienta de archivos descargables (nombres, extensiones, límites, descarga y caducidad). Se ejecutan en un contenedor con:
 
     tools/correr_pruebas.sh
 
@@ -207,6 +210,8 @@ Para los modelos de chat (no para `coriot-documentos`, que tiene sus propias reg
 
 Para cambiarlo se edita `config/sistema.txt` y se reconstruye la API (`sudo docker compose up -d --build api` en `~/coriot_ia/compose`). Si el archivo está vacío o no existe, no se añade nada. La ruta se puede cambiar con la variable `SISTEMA_RUTA`.
 
+Desde la v0.9.0, cuando gemma tiene la herramienta de archivos (ver la sección siguiente) se usa en su lugar `config/sistema_archivos.txt`, que explica cuándo usarla (variable `SISTEMA_ARCHIVOS_RUTA`).
+
 ## Preguntar a los documentos con una imagen (desde v0.8.0)
 
 Con el modelo `coriot-documentos` se pueden adjuntar hasta 3 imágenes por mensaje (con más, error 400). La API:
@@ -218,3 +223,16 @@ Con el modelo `coriot-documentos` se pueden adjuntar hasta 3 imágenes por mensa
 Al final de la respuesta aparece la descripción usada para buscar. Si la descripción falla, se busca solo con el texto y se avisa. Solo cuentan las imágenes del último mensaje: las preguntas de seguimiento sin imagen funcionan como siempre. La descripción añade unos segundos antes de la primera palabra (unos 6 s en total en las pruebas).
 
 Recomendación de uso: funciona muy bien con diagramas, gráficas y tablas que tienen nombres o cifras. Con fotos sin texto, conviene dar una pista en la pregunta (por ejemplo, «¿es este el montaje de medición espectral?»); sin ella, la respuesta puede añadir trabajos parecidos que no vienen al caso.
+
+## Archivos de texto descargables (desde v0.9.0)
+
+Con `gemma4:12b` (directo o elegido por `auto`), el modelo puede crear archivos de texto que el usuario descarga desde un enlace. No se ofrece a qwen, a LM Studio ni a `coriot-documentos`.
+
+- La API ofrece a gemma una herramienta, `crear_archivo(nombre, contenido)`. gemma la usa solo si el usuario pide explícitamente un archivo para descargar o guardar; si pide código sin más, responde en el chat como siempre.
+- La API no ejecuta nada: guarda el texto en `data/archivos/<código aleatorio>/<nombre>` y añade al final de la respuesta «📄 Archivo listo» con el enlace y el tamaño. No hay una segunda consulta al modelo.
+- Extensiones permitidas: `.txt .md .csv .json .yaml .ino .c .cpp .h .py .sh .sql` (sin `.html` ni formatos de Office). Hasta 200 KB por archivo y 3 por respuesta. El nombre se limpia (sin rutas ni tildes, solo letras, números, `-` y `_`) y se quitan los ``` si el modelo envuelve el contenido. Si algo no cumple, la respuesta lo avisa con «⚠️ No se pudo crear».
+- Descarga: `GET /archivos/<código>/<nombre>`, sin clave de API (el navegador no puede enviarla al hacer clic). Protege el código aleatorio de 22 caracteres del enlace. Se descarga siempre como texto plano (`text/plain`, `attachment`, `nosniff`), nunca se abre como página.
+- Caducidad: 48 horas. Después la descarga da 404, y la API borra cada hora las carpetas caducadas.
+- El registro anota usuario, nombre y tamaño del archivo, nunca su contenido.
+- Interruptor: `ARCHIVOS_ACTIVO` en `compose/.env` (1 activa, 0 deja la API como la v0.8.2) y `ARCHIVOS_URL_BASE` con la dirección de la API tal como la ve el navegador. Se aplica con `sudo docker compose up -d api` en `~/coriot_ia/compose`. Si cambia la IP de la workstation, hay que actualizar `ARCHIVOS_URL_BASE`.
+- Con HTTP, Chrome y Edge marcan la descarga como «no segura» y piden confirmarla («Conservar» o «Descargar de todos modos»). Se resolverá con HTTPS.

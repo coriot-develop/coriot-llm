@@ -292,3 +292,10 @@ Ambos leen muy bien tablas, cifras y diagramas de bloques (preguntas 9, 10 y 12 
 | Foto del montaje | v0.8.2 | sin cita falsa, pero el relleno de paneles solares volvió: la misma foto da respuestas distintas en cada intento |
 | Foto del montaje con pista («¿es este el montaje de medición espectral?») | v0.8.2 | solo SpectraNode, en condicional, prudente con la Figura 1 |
 Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin texto encuentra el documento correcto, pero puede añadir trabajos parecidos salvo que la pregunta dé una pista.
+
+## 2026-12-10 — Archivos descargables (API v0.9.0)
+- pytest: 148 pasan (115 anteriores y 33 nuevas en tests/test_archivos.py: limpieza de nombres, extensiones, tamaño, bloques ```, a qué modelos se ofrece la herramienta, creación y descarga con y sin streaming, máximo 3 archivos, descargas inválidas y caducidad).
+- Desplegada primero con el interruptor apagado: /health ok, versión 0.9.0 y una pregunta normal con auto en Open WebUI respondió como siempre.
+- Con el interruptor encendido, en Open WebUI con gemma4:12b: un .ino para parpadear el LED del pin 13 salió con «Archivo listo», se descargó con un clic y su contenido estaba completo y sin ```. Al pedir una página .html, gemma no usó la herramienta y ofreció formatos permitidos.
+- Evaluación de cuándo usa la herramienta (6 peticiones, una ejecución): creó archivo en las 3 que lo pedían (.md, .csv, .py) y en ninguna de las otras 3 (explicación, pregunta y código de Arduino sin pedir archivo). 6/6.
+- Observación: Chrome bloquea la descarga por llegar por HTTP y hay que confirmarla a mano; se resolverá con HTTPS.
