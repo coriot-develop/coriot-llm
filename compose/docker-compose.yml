@@ -9,12 +9,16 @@ services:
       API_HOST: 0.0.0.0
       # Tema de la mascota de /subir (el mismo de Open WebUI, en compose/.env)
       TEMA: ${TEMA:-estandar}
+      # Archivos de texto descargables (v0.9.0): interruptor y dirección de descarga, en compose/.env
+      ARCHIVOS_ACTIVO: ${ARCHIVOS_ACTIVO:-0}
+      ARCHIVOS_URL_BASE: ${ARCHIVOS_URL_BASE:-}
     volumes:
       - /home/coriot-ia/coriot_ia/secrets/api_keys.json:/run/secrets/api_keys.json:ro
       - /home/coriot-ia/coriot_ia/secrets/postgres_rag_app_password.txt:/run/secrets/postgres_rag_app_password:ro
       - /home/coriot-ia/coriot_ia/secrets/sesiones_clave.txt:/run/secrets/sesiones_clave:ro
       - /home/coriot-ia/coriot_ia/data/subidas:/home/coriot-ia/coriot_ia/data/subidas
       - /home/coriot-ia/coriot_ia/data/documentos:/home/coriot-ia/coriot_ia/data/documentos
+      - /home/coriot-ia/coriot_ia/data/archivos:/home/coriot-ia/coriot_ia/data/archivos
 
   openwebui:
     # Imagen derivada: solo quita el sufijo "(Open WebUI)" (ver openwebui/Dockerfile)

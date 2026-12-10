@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, model_validator
 import re
 
-from app import rag, subidas
+from app import archivos, rag, subidas
 from app.auth import usuario_actual
 from app.enrutador import cargar_matriz, clasificar, elegir_modelo, perfil_de_modelo
 
@@ -37,6 +37,18 @@ try:
         SISTEMA = _f.read().strip()
 except FileNotFoundError:
     SISTEMA = ""
+
+# Mensaje de sistema cuando el modelo tiene la herramienta crear_archivo (v0.9.0).
+# Sin archivo = se usa el mensaje normal.
+RUTA_SISTEMA_ARCHIVOS = os.getenv(
+    "SISTEMA_ARCHIVOS_RUTA",
+    os.path.join(os.path.dirname(RUTA_SISTEMA), "sistema_archivos.txt"),
+)
+try:
+    with open(RUTA_SISTEMA_ARCHIVOS, encoding="utf-8") as _f:
+        SISTEMA_ARCHIVOS = _f.read().strip()
+except FileNotFoundError:
+    SISTEMA_ARCHIVOS = ""
 
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
@@ -76,11 +88,26 @@ async def vigilante_lmstudio():
             log.warning("vigilante_lmstudio: %s", e)
 
 
+async def limpieza_archivos():
+    """Cada hora borra los archivos descargables caducados."""
+    while True:
+        try:
+            await asyncio.to_thread(archivos.limpiar_antiguos)
+        except Exception as e:
+            log.warning("limpieza_archivos: %s", e)
+        await asyncio.sleep(3600)
+
+
 @asynccontextmanager
 async def ciclo_de_vida(app):
     tarea = asyncio.create_task(vigilante_lmstudio())
+    tarea_archivos = asyncio.create_task(limpieza_archivos()) if archivos.ACTIVO else None
+    if archivos.ACTIVO and not archivos.URL_BASE:
+        log.warning("ARCHIVOS_ACTIVO=1 sin ARCHIVOS_URL_BASE: los enlaces de descarga no funcionarán")
     yield
     tarea.cancel()
+    if tarea_archivos:
+        tarea_archivos.cancel()
     await rag.cerrar()
 
 
@@ -88,8 +115,9 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.8.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.9.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
+app.include_router(archivos.router)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -150,14 +178,15 @@ def _para_lmstudio(m):
     return {"role": m.role, "content": partes}
 
 
-def _con_sistema(mensajes):
+def _con_sistema(mensajes, con_archivos=False):
     """Antepone el mensaje de sistema de Coriot; si ya hay uno, lo une en el mismo mensaje."""
-    if not SISTEMA:
+    sistema = (SISTEMA_ARCHIVOS or SISTEMA) if con_archivos else SISTEMA
+    if not sistema:
         return mensajes
     if mensajes and mensajes[0].role == "system":
-        primero = mensajes[0].model_copy(update={"content": SISTEMA + "\n\n" + mensajes[0].content})
+        primero = mensajes[0].model_copy(update={"content": sistema + "\n\n" + mensajes[0].content})
         return [primero] + list(mensajes[1:])
-    return [Mensaje(role="system", content=SISTEMA)] + list(mensajes)
+    return [Mensaje(role="system", content=sistema)] + list(mensajes)
 
 
 class PeticionChat(BaseModel):
@@ -220,7 +249,8 @@ async def asegurar_cargado_lmstudio(client, clave):
             raise HTTPException(503, "LM Studio no pudo cargar el modelo (¿falta memoria de GPU?)")
 
 
-async def consultar_ollama(client, p):
+async def consultar_ollama(client, p, herramientas=None, llamadas=None):
+    """Consulta sin streaming. Si se pasan herramientas, las llamadas del modelo se añaden a `llamadas`."""
     opciones = {"num_ctx": NUM_CTX}
     if p.temperature is not None:
         opciones["temperature"] = p.temperature
@@ -235,12 +265,16 @@ async def consultar_ollama(client, p):
         "think": p.think,
         "options": opciones,
     }
+    if herramientas:
+        cuerpo["tools"] = herramientas
     r = await client.post(f"{OLLAMA_URL}/api/chat", json=cuerpo)
     if r.status_code == 404:
         raise HTTPException(404, f"El modelo '{p.model}' no está disponible")
     if r.status_code != 200:
         raise HTTPException(502, "El motor Ollama devolvió un error")
     d = r.json()
+    if llamadas is not None:
+        llamadas.extend((d.get("message") or {}).get("tool_calls") or [])
     fin = "length" if d.get("done_reason") == "length" else "stop"
     return d.get("message", {}).get("content", ""), d.get("prompt_eval_count", 0), d.get("eval_count", 0), fin
 
@@ -333,7 +367,7 @@ def _fragmento(id_, creado, modelo, delta, fin=None, extra=None):
     return _sse(d)
 
 
-async def _abrir_stream(client, motor, p):
+async def _abrir_stream(client, motor, p, herramientas=None):
     """Abre la petición en streaming y comprueba el estado del motor antes de emitir nada."""
     mensajes = [m.model_dump() for m in p.messages]
     if motor == "ollama":
@@ -346,6 +380,8 @@ async def _abrir_stream(client, motor, p):
             opciones["num_predict"] = p.max_tokens
         url = f"{OLLAMA_URL}/api/chat"
         cuerpo = {"model": p.model, "messages": [_para_ollama(m) for m in p.messages], "stream": True, "think": p.think, "options": opciones}
+        if herramientas:
+            cuerpo["tools"] = herramientas
     else:
         await asegurar_cargado_lmstudio(client, p.model)
         url = f"{LMSTUDIO_URL}/v1/chat/completions"
@@ -368,8 +404,9 @@ async def _abrir_stream(client, motor, p):
     return r
 
 
-async def _trozos(motor, r):
-    """Recorre la respuesta del motor y da (texto, fin, prompt_tokens, gen_tokens) por trozo."""
+async def _trozos(motor, r, llamadas=None):
+    """Recorre la respuesta del motor y da (texto, fin, prompt_tokens, gen_tokens) por trozo.
+    Las llamadas a herramientas de Ollama se añaden a `llamadas` si se pasa la lista."""
     async for linea in r.aiter_lines():
         linea = linea.strip()
         if not linea:
@@ -377,6 +414,8 @@ async def _trozos(motor, r):
         if motor == "ollama":
             d = json.loads(linea)
             texto = (d.get("message") or {}).get("content") or ""
+            if llamadas is not None:
+                llamadas.extend((d.get("message") or {}).get("tool_calls") or [])
             if d.get("done"):
                 fin = "length" if d.get("done_reason") == "length" else "stop"
                 yield texto, fin, d.get("prompt_eval_count", 0), d.get("eval_count", 0)
@@ -421,7 +460,7 @@ class _Limpieza:
             limite.release()
 
 
-async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, cola=""):
+async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, cola="", con_archivos=False):
     id_ = f"chatcmpl-{uuid.uuid4().hex}"
     creado = int(time.time())
     p_tok = g_tok = 0
@@ -429,10 +468,11 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, 
     primero = None
     error = "-"
     texto_total = []
+    llamadas = [] if con_archivos else None
     try:
         yield _fragmento(id_, creado, p.model, {"role": "assistant", "content": ""},
                          extra={"coriot": {"perfil": perfil, "motor": motor}})
-        async for texto, f, pt, gt in _trozos(motor, limpieza.respuesta):
+        async for texto, f, pt, gt in _trozos(motor, limpieza.respuesta, llamadas):
             if texto:
                 if primero is None:
                     primero = time.perf_counter() - inicio
@@ -447,6 +487,10 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, 
                 yield _fragmento(id_, creado, p.model, {"content": fuentes})
         if cola:
             yield _fragmento(id_, creado, p.model, {"content": cola})
+        if llamadas:
+            enlaces = await asyncio.to_thread(archivos.procesar, llamadas, usuario)
+            if enlaces:
+                yield _fragmento(id_, creado, p.model, {"content": enlaces})
         yield _fragmento(id_, creado, p.model, {}, fin=fin)
         yield "data: [DONE]\n\n"
     except (asyncio.CancelledError, GeneratorExit):
@@ -489,6 +533,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
     client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=5))
     entregado = False
     lm_activo = False
+    con_archivos = False
     try:
         try:
             ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
@@ -516,21 +561,25 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
                     mensajes[i] = mensajes[i].model_copy(update={"imagenes": imagenes_rag})
                     cola = rag.seccion_imagen(descripcion)
                 peticion = peticion.model_copy(update={"messages": mensajes})
-            if not es_rag:
-                peticion = peticion.model_copy(update={"messages": _con_sistema(peticion.messages)})
             if peticion.model in (ollama or []):
                 motor = "ollama"
             elif any(m["key"] == peticion.model for m in (lmstudio or [])):
                 motor = "lmstudio"
             else:
                 raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
+            # La herramienta crear_archivo solo en los modelos de chat evaluados, nunca en coriot-documentos
+            con_archivos = not es_rag and motor == "ollama" and archivos.disponible(peticion.model)
+            herramientas = [archivos.HERRAMIENTA] if con_archivos else None
+            llamadas = []
+            if not es_rag:
+                peticion = peticion.model_copy(update={"messages": _con_sistema(peticion.messages, con_archivos)})
             if peticion.stream:
                 if motor == "lmstudio":
                     _lm_entra()
                     lm_activo = True
-                respuesta_motor = await _abrir_stream(client, motor, peticion)
+                respuesta_motor = await _abrir_stream(client, motor, peticion, herramientas)
             elif motor == "ollama":
-                contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion)
+                contenido, p_tok, g_tok, fin = await consultar_ollama(client, peticion, herramientas, llamadas)
             else:
                 contenido, p_tok, g_tok, fin = await consultar_lmstudio(client, peticion)
         except HTTPException:
@@ -545,7 +594,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             limpieza = _Limpieza(client, respuesta_motor, motor, peticion.model)
             entregado = True
             return StreamingResponse(
-                _emitir(limpieza, motor, peticion, perfil, usuario, inicio, fragmentos, cola),
+                _emitir(limpieza, motor, peticion, perfil, usuario, inicio, fragmentos, cola, con_archivos),
                 media_type="text/event-stream; charset=utf-8",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
                 background=BackgroundTask(limpieza),
@@ -558,6 +607,8 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             limite.release()
     if fragmentos is not None:
         contenido += rag.seccion_fuentes(contenido, fragmentos) + cola
+    if llamadas:
+        contenido = (contenido + archivos.procesar(llamadas, usuario)).lstrip("\n")
     log.info(
         "chat usuario=%s perfil=%s modelo=%s motor=%s rag=%s tiempo=%.2fs prompt_tokens=%s gen_tokens=%s",
         usuario, perfil or "-", peticion.model, motor, len(fragmentos) if fragmentos is not None else "-",

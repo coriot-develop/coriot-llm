@@ -29,6 +29,8 @@ class Motores:
         self.carga_estado = 200
         self.llamadas = []
         self.corte = None
+        # Llamadas a herramientas que "devuelve" Ollama (v0.9.0); None = ninguna
+        self.tool_calls = None
 
     def __call__(self, request):
         puerto, ruta = request.url.port, request.url.path
@@ -45,16 +47,19 @@ class Motores:
                 if self.chat_error:
                     raise self.chat_error
                 if cuerpo.get("stream"):
+                    llamada = {"message": {"content": "", "tool_calls": self.tool_calls}, "done": False}
                     return self._por_trozos([
                         json.dumps({"message": {"content": "respuesta "}, "done": False}) + "\n",
                         json.dumps({"message": {"content": "ollama"}, "done": False}) + "\n",
+                        *([json.dumps(llamada) + "\n"] if self.tool_calls else []),
                         json.dumps({"message": {"content": ""}, "done": True, "done_reason": "stop",
                                     "prompt_eval_count": 5, "eval_count": 7}) + "\n",
                     ])
                 return httpx.Response(
                     200,
                     json={
-                        "message": {"role": "assistant", "content": "respuesta ollama"},
+                        "message": {"role": "assistant", "content": "respuesta ollama",
+                                    **({"tool_calls": self.tool_calls} if self.tool_calls else {})},
                         "done_reason": "stop",
                         "prompt_eval_count": 5,
                         "eval_count": 7,
