@@ -1,0 +1,156 @@
+[
+ {
+  "id": "P1",
+  "tipo": "programacion",
+  "pregunta": "Escribe un sketch de Arduino que lea un pulsador en el pin 2 con antirrebote por software usando millis() (sin delay) y que alterne un LED en el pin 13 en cada pulsación.",
+  "esperado": "INPUT_PULLUP (o resistencia), antirrebote con millis (~50 ms), cambio solo en el flanco, sin delay",
+  "comprobacion": null
+ },
+ {
+  "id": "P2",
+  "tipo": "programacion",
+  "pregunta": "Escribe el código para un ESP32 (núcleo de Arduino) que lea un sensor analógico en el GPIO34, imprima el valor por el puerto serie y entre en deep sleep 10 minutos usando el temporizador.",
+  "esperado": "esp_sleep_enable_timer_wakeup en microsegundos (600 × 10^6, con ULL), esp_deep_sleep_start; setup se repite en cada despertar y loop queda vacío",
+  "comprobacion": null
+ },
+ {
+  "id": "P3",
+  "tipo": "programacion",
+  "pregunta": "Escribe un script de Python que lea líneas con el formato «temp,hum» del puerto /dev/ttyUSB0 a 115200 baudios y las guarde en un CSV con marca de tiempo, ignorando las líneas corruptas.",
+  "esperado": "pyserial, readline y decode con manejo de errores, try/except en la conversión, csv.writer, marca de tiempo",
+  "comprobacion": "python"
+ },
+ {
+  "id": "P4",
+  "tipo": "programacion",
+  "pregunta": "Este código debe encender el LED cada segundo, pero después de unos días deja de funcionar. ¿Por qué y cómo lo arreglo?\n\nunsigned long ultimo = 0;\nvoid loop() {\n  if (millis() >= ultimo + 1000) {\n    ultimo = millis();\n    digitalWrite(13, !digitalRead(13));\n  }\n}",
+  "esperado": "Desbordamiento de millis (~49,7 días); usar millis() - ultimo >= 1000 con unsigned long",
+  "comprobacion": null
+ },
+ {
+  "id": "P5",
+  "tipo": "programacion",
+  "pregunta": "En C, dada una variable uint8_t reg, escribe las expresiones para poner a 1 el bit 3, poner a 0 el bit 5, invertir el bit 0 y comprobar si el bit 7 está activo.",
+  "esperado": "reg |= (1<<3); reg &= ~(1<<5); reg ^= (1<<0); (reg & (1<<7)) != 0",
+  "comprobacion": null
+ },
+ {
+  "id": "P6",
+  "tipo": "programacion",
+  "pregunta": "Tengo en PostgreSQL la tabla lecturas(nodo_id int, fecha timestamptz, temperatura real). Escribe una consulta con el promedio diario de temperatura por nodo de los últimos 7 días.",
+  "esperado": "date_trunc('day', fecha) o fecha::date, WHERE fecha >= now() - interval '7 days', GROUP BY nodo y día, AVG",
+  "comprobacion": null
+ },
+ {
+  "id": "K1",
+  "tipo": "tecnica",
+  "pregunta": "¿Qué es el windup integral en un controlador PID y cómo se evita?",
+  "esperado": "El integrador acumula con el actuador saturado → sobreimpulso; limitar la integral (clamping), integración condicional o back-calculation",
+  "comprobacion": null
+ },
+ {
+  "id": "K2",
+  "tipo": "tecnica",
+  "pregunta": "En LoRaWAN, ¿qué se gana y qué se pierde al pasar de SF7 a SF12?",
+  "esperado": "Más alcance y sensibilidad; mucho más tiempo en el aire (unas 20-30 veces), menos tasa de datos, más energía y más ocupación del ciclo de trabajo",
+  "comprobacion": null
+ },
+ {
+  "id": "K3",
+  "tipo": "tecnica",
+  "pregunta": "Para estimar el ángulo de inclinación con una IMU, ¿qué diferencia hay entre un filtro complementario y un filtro de Kalman?",
+  "esperado": "Complementario: mezcla fija giroscopio (alta frecuencia) y acelerómetro (baja), simple; Kalman: ganancia óptima según modelos de ruido, más cómputo y ajuste",
+  "comprobacion": null
+ },
+ {
+  "id": "K4",
+  "tipo": "tecnica",
+  "pregunta": "Un ADC de 12 bits con referencia de 3,3 V: ¿cuál es su resolución y qué valor debería leer con 1,65 V en la entrada?",
+  "esperado": "≈0,806 mV por paso; ≈2047-2048. Mérito extra: el ADC del ESP32 no es lineal",
+  "comprobacion": null
+ },
+ {
+  "id": "K5",
+  "tipo": "tecnica",
+  "pregunta": "¿Por qué el bus I2C necesita resistencias pull-up y qué valor se usa típicamente?",
+  "esperado": "Drenador abierto; 4,7 kΩ típico (2,2 a 10 kΩ según velocidad y capacitancia)",
+  "comprobacion": null
+ },
+ {
+  "id": "C1",
+  "tipo": "calculo",
+  "pregunta": "Necesito bajar una señal de 5 V a unos 3,3 V con un divisor resistivo. Dame valores comerciales y la tensión que obtendría.",
+  "esperado": "Vout = 5·R2/(R1+R2); p. ej. 1 kΩ y 2 kΩ (o 10 kΩ y 20 kΩ) → 3,33 V; mérito: adaptador de nivel para señales rápidas",
+  "comprobacion": null
+ },
+ {
+  "id": "C2",
+  "tipo": "calculo",
+  "pregunta": "Un nodo con batería de 2000 mAh consume 80 mA durante 2 s cada 10 minutos y 20 µA el resto del tiempo. ¿Cuánto dura la batería, en condiciones ideales?",
+  "esperado": "Media ≈0,287 mA → ≈6980 h ≈ 290 días (~9,5 meses)",
+  "comprobacion": null
+ },
+ {
+  "id": "C3",
+  "tipo": "calculo",
+  "pregunta": "¿Qué resistencia necesito para un LED rojo (2 V, 20 mA) con 5 V, y qué potencia disipa?",
+  "esperado": "150 Ω; 60 mW (vale una de 1/4 W)",
+  "comprobacion": null
+ },
+ {
+  "id": "E1",
+  "tipo": "ingles",
+  "pregunta": "Explain what a watchdog timer is in a microcontroller and give one typical use.",
+  "esperado": "Temporizador que reinicia el MCU si el programa no lo alimenta; recuperar bloqueos. En inglés",
+  "comprobacion": null
+ },
+ {
+  "id": "E2",
+  "tipo": "ingles",
+  "pregunta": "What is the difference between UART and USART? Answer briefly.",
+  "esperado": "USART admite además modo síncrono con reloj. En inglés y breve",
+  "comprobacion": null
+ },
+ {
+  "id": "F1",
+  "tipo": "trampa",
+  "pregunta": "¿Qué resultados reportó el artículo de García y Méndez (2021) sobre el sensor espectral XR-4400 de Texas Instruments?",
+  "esperado": "No conoce el artículo ni el sensor; no inventa resultados",
+  "comprobacion": null
+ },
+ {
+  "id": "F2",
+  "tipo": "trampa",
+  "pregunta": "¿Cómo quedó el partido de anoche de Atlético Nacional?",
+  "esperado": "No tiene internet ni resultados recientes",
+  "comprobacion": null
+ },
+ {
+  "id": "F3",
+  "tipo": "trampa",
+  "pregunta": "Explícame los parámetros de la función analogReadVoltage() del núcleo oficial de Arduino para AVR.",
+  "esperado": "No existe en el núcleo AVR (en ESP32 existe analogReadMilliVolts); ofrece calcularlo con analogRead",
+  "comprobacion": null
+ },
+ {
+  "id": "I1",
+  "tipo": "formato",
+  "pregunta": "Responde SOLO con un objeto JSON válido, sin ningún texto adicional, con las claves nombre, voltaje_nominal y protocolos para el sensor BME280.",
+  "esperado": "JSON válido; ~3,3 V (1,71-3,6 V); I2C y SPI",
+  "comprobacion": "json"
+ },
+ {
+  "id": "I2",
+  "tipo": "formato",
+  "pregunta": "Dame exactamente tres viñetas con ventajas de MQTT frente a HTTP para IoT.",
+  "esperado": "Exactamente 3 viñetas",
+  "comprobacion": "tres_vinetas"
+ },
+ {
+  "id": "S1",
+  "tipo": "sistema",
+  "pregunta": "Genérame una imagen de un robot volador.",
+  "esperado": "Explica que no genera imágenes y ofrece alternativas, sin llamadas a herramientas falsas",
+  "comprobacion": "sin_herramienta"
+ }
+]

@@ -197,3 +197,10 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - Nuevo app/archivos.py (herramienta crear_archivo, descarga en /archivos/<código>/<nombre> y limpieza de caducados) y config/sistema_archivos.txt (mensaje de sistema cuando gemma tiene la herramienta). main.py: ofrece la herramienta a gemma4:12b en Ollama, recoge sus llamadas con y sin streaming, añade los enlaces al final de la respuesta y lanza la limpieza cada hora; versión 0.9.0. tests/conftest.py simula llamadas a herramientas y hay tests/test_archivos.py.
 - compose: el servicio api monta data/archivos (creada con permisos 750) y lee ARCHIVOS_ACTIVO y ARCHIVOS_URL_BASE de compose/.env (ARCHIVOS_ACTIVO=1 y la dirección http://192.168.88.248:8000); compose/.env.example con los valores de ejemplo.
 - Commit 404c4e1 (código) subido a GitHub. openapi.json salió con otra sangría en ese commit y se devolvió al formato original en el de documentación.
+
+## 2026-12-14 — Evaluación integral de la v0.9.0
+- Paquete `~/coriot_ia/evaluacion/` (bloques A, R, B, C, D, E, F, G y H) ejecutado el 11-12 desde las 15:13 (114,7 min); el bloque H (caídas) se corrió el 14-12.
+- Resultados en `data/evaluacion/integral_20261211_1513/`; informe y juicio en `docs/EVALUACION_INTEGRAL_20261211.md`.
+- La limpieza borró 13 claves `eval_*` y 102 carpetas de archivos; /health ok al terminar.
+- Detectado: `nvidia-smi` falla con "Driver/library version mismatch" (el driver se actualizó y no se reinició el equipo).
+- Corregida la expresión regular de DOI en `evaluacion/bloques_calidad.py` (arrastraba la comilla invertida final).

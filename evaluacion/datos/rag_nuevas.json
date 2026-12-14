@@ -1,0 +1,203 @@
+[
+ {
+  "id": "N1",
+  "tipo": "dato",
+  "turnos": [
+   "¿Cuánto bajó el error de temperatura del BME688 frente al SCD40 con la corrección según el paso del calentador?"
+  ],
+  "documentos": [
+   [
+    "Algoritmo de sincronización y reducción de datos multisensor",
+    1
+   ]
+  ],
+  "esperado": "RMSE de 7,4812 °C a 0,2014 °C"
+ },
+ {
+  "id": "N2",
+  "tipo": "dato",
+  "turnos": [
+   "En el algoritmo de reducción de datos multisensor, ¿qué porcentaje de las muestras se transmitió en la configuración intermedia?"
+  ],
+  "documentos": [
+   [
+    "Algoritmo de sincronización y reducción de datos multisensor",
+    1
+   ]
+  ],
+  "esperado": "845 de 27 059 muestras, el 3,12 %"
+ },
+ {
+  "id": "N3",
+  "tipo": "dato",
+  "turnos": [
+   "¿Qué significa el código de estado 0xB0 del BME688 y qué porcentaje de las muestras lo tuvo?"
+  ],
+  "documentos": [
+   [
+    "Algoritmo de sincronización y reducción de datos multisensor",
+    4
+   ]
+  ],
+  "esperado": "Gas válido y calentador estable; 13,00 % (14 059 muestras)"
+ },
+ {
+  "id": "N4",
+  "tipo": "dato",
+  "turnos": [
+   "Con jitter y deriva de reloj simulados, ¿qué tolerancia de emparejamiento hace falta para superar el 99 % de cobertura?"
+  ],
+  "documentos": [
+   [
+    "Algoritmo de sincronización y reducción de datos multisensor",
+    4
+   ]
+  ],
+  "esperado": "2 s (99,51 %), con jitter de 0,5 s y deriva de 200 ppm"
+ },
+ {
+  "id": "N5",
+  "tipo": "dato",
+  "turnos": [
+   "¿Qué módulo de cámara usa el nodo de los paneles solares y cómo envía las imágenes al servidor?"
+  ],
+  "documentos": [
+   [
+    "Sistema de Visión por Computadora e IoT para la Localización de hojas",
+    1
+   ]
+  ],
+  "esperado": "ESP32-S3 AI Camera Module (DFR1154); JPEG por HTTPS a un servidor Flask expuesto con ngrok"
+ },
+ {
+  "id": "N6",
+  "tipo": "dato",
+  "turnos": [
+   "¿A qué tamaño se estandariza la imagen del panel después de corregir la perspectiva?"
+  ],
+  "documentos": [
+   [
+    "Sistema de Visión por Computadora e IoT para la Localización de hojas",
+    2
+   ]
+  ],
+  "esperado": "320 × 205 píxeles (tras descartar el 11,5 % superior)"
+ },
+ {
+  "id": "N7",
+  "tipo": "dato_ingles",
+  "turnos": [
+   "What percentage of the readings stayed within the target pH and EC ranges during the lettuce crop in the aeroponic tower?"
+  ],
+  "documentos": [
+   [
+    "Closed-Loop Water Recirculation and IoT-Based Monitoring System",
+    1
+   ]
+  ],
+  "esperado": "78 % (pH 5,5-8,3 y CE 1200-4800 µS/cm); respuesta en inglés"
+ },
+ {
+  "id": "N8",
+  "tipo": "dato",
+  "turnos": [
+   "¿Cuánto tiempo se queda la solución en el tanque de monitoreo antes de volver al tanque central?"
+  ],
+  "documentos": [
+   [
+    "Closed-Loop Water Recirculation and IoT-Based Monitoring System",
+    2
+   ]
+  ],
+  "esperado": "Dos minutos; luego se activa la electroválvula"
+ },
+ {
+  "id": "N9",
+  "tipo": "dato",
+  "turnos": [
+   "En la prueba de LoRaWAN, ¿qué factor de dispersión concentró la mayoría de los uplinks?"
+  ],
+  "documentos": [
+   [
+    "Confiabilidad de recepción en LoRaWAN multigateway",
+    4
+   ]
+  ],
+  "esperado": "SF12, el 73,2 % (SF7 el 15,8 %)"
+ },
+ {
+  "id": "N10",
+  "tipo": "dato",
+  "turnos": [
+   "En EnviroSpectra, ¿cuánto bajó el RSSI entre 0,6 y 15 m y qué cobertura alcanzó el registro en CSV?"
+  ],
+  "documentos": [
+   [
+    "EnviroSpectra",
+    1
+   ]
+  ],
+  "esperado": "21,5 dB; 99,2 % de las muestras previstas"
+ },
+ {
+  "id": "N11",
+  "tipo": "cruzada",
+  "turnos": [
+   "¿Qué trabajos del laboratorio usan la placa Arduino Nano 33 BLE?"
+  ],
+  "documentos": [
+   [
+    "EnviroSpectra",
+    null
+   ],
+   [
+    "SpectraNode",
+    null
+   ]
+  ],
+  "esperado": "EnviroSpectra (Nano 33 BLE) y SpectraNode (Nano 33 BLE Sense Rev2)"
+ },
+ {
+  "id": "N12",
+  "tipo": "sin_respuesta",
+  "turnos": [
+   "¿Cuál fue el RMSE de CO2 del SCD40 comparado con un analizador de referencia certificado?"
+  ],
+  "documentos": [],
+  "esperado": "No está; 2,556 y 5,434 ppm son de la reconstrucción de la señal, no de una comparación con un analizador"
+ },
+ {
+  "id": "N13",
+  "tipo": "sin_respuesta",
+  "turnos": [
+   "¿Qué potencia eléctrica tienen las luminarias Sundro S250 usadas en SpectraNode?"
+  ],
+  "documentos": [],
+  "esperado": "No está en el documento"
+ },
+ {
+  "id": "N14",
+  "tipo": "sin_respuesta",
+  "turnos": [
+   "¿Cuánto costaron los materiales para construir la torre aeropónica?"
+  ],
+  "documentos": [],
+  "esperado": "No está; solo hay costo de electricidad (10,37 USD/año)"
+ },
+ {
+  "id": "N15",
+  "tipo": "conversacion",
+  "turnos": [
+   "¿Qué sensores usa el algoritmo de sincronización multisensor?",
+   "¿Cada cuánto toma muestras el más lento?",
+   "¿Y cuánta memoria ocupa el estado del algoritmo?"
+  ],
+  "documentos": [
+   [
+    "Algoritmo de sincronización y reducción de datos multisensor",
+    null
+   ]
+  ],
+  "esperado": "SCD40, BME688 y AS7341 → SCD40, intervalo medio 4,78 s (mediano 5 s) → 96 bytes"
+ }
+]

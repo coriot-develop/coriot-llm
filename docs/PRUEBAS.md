@@ -299,3 +299,16 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 - Con el interruptor encendido, en Open WebUI con gemma4:12b: un .ino para parpadear el LED del pin 13 salió con «Archivo listo», se descargó con un clic y su contenido estaba completo y sin ```. Al pedir una página .html, gemma no usó la herramienta y ofreció formatos permitidos.
 - Evaluación de cuándo usa la herramienta (6 peticiones, una ejecución): creó archivo en las 3 que lo pedían (.md, .csv, .py) y en ninguna de las otras 3 (explicación, pregunta y código de Arduino sin pedir archivo). 6/6.
 - Observación: Chrome bloquea la descarga por llegar por HTTP y hay que confirmarla a mano; se resolverá con HTTPS.
+
+## 2026-12-11/14 — Evaluación integral (detalle en EVALUACION_INTEGRAL_20261211.md)
+| Bloque | Resultado |
+|---|---|
+| D Enrutador | 12/12 |
+| F Robustez | 21/21 (una entrada de ~20k tokens se recorta en silencio a 8195) |
+| H Caídas | 20/21 (H2: carga con error 500 justo después de reiniciar LM Studio) |
+| E Archivos | 16/18 (A7 solo crea led.h) |
+| B RAG | B1 27/27 en contenido, 21/24 con la página exacta; B2 10/11 (falla S8); B3 correcto salvo el 3.er turno de N15 |
+| C Imágenes | gemma 63/72, qwen 48/72 (13,9 tok/s, en parte en CPU); RAG con imagen 4/4 |
+| A Texto | gemma 124/132, qwen Ollama 94, qwen LM Studio 82 |
+| R Referencias | Solo un DOI correcto (YOLO); el resto, inventados o de otro tema |
+| G Carga | 810 peticiones, 0 errores. Mediana de la primera palabra: 0,78 s (1 usuario), 1,83 s (3), 17,7 s (7), 35,7 s (12); techo de ~13-14 peticiones/min |

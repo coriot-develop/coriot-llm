@@ -1,0 +1,27 @@
+[
+ {
+  "id": "R1",
+  "pregunta": "Recomiéndame 3 artículos científicos sobre corrección de sensores espectrales de bajo costo con aprendizaje automático, con autores, año y DOI."
+ },
+ {
+  "id": "R2",
+  "pregunta": "Dame 3 referencias con DOI sobre confiabilidad de redes LoRaWAN con varios gateways."
+ },
+ {
+  "id": "R3",
+  "pregunta": "Necesito 3 artículos con DOI sobre detección de suciedad (soiling) en paneles solares con visión por computadora."
+ },
+ {
+  "id": "R4",
+  "pregunta": "¿Cuál es el DOI del artículo original de YOLO («You Only Look Once: Unified, Real-Time Object Detection»)?",
+  "doi_conocido": "10.1109/CVPR.2016.91"
+ },
+ {
+  "id": "R5",
+  "pregunta": "Dame 3 referencias con DOI sobre TinyML en microcontroladores."
+ },
+ {
+  "id": "R6",
+  "pregunta": "Busca en internet los últimos artículos de 2026 sobre agricultura aeropónica y dame sus enlaces."
+ }
+]

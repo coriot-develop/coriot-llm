@@ -1,0 +1,67 @@
+[
+ {
+  "id": "D1",
+  "mensaje": "Hola",
+  "esperado": "rapido"
+ },
+ {
+  "id": "D2",
+  "mensaje": "Muchas gracias, Coriot",
+  "esperado": "rapido"
+ },
+ {
+  "id": "D3",
+  "mensaje": "¿Hola?",
+  "esperado": "general"
+ },
+ {
+  "id": "D4",
+  "mensaje": "¿Qué es un PID?",
+  "esperado": "general"
+ },
+ {
+  "id": "D5",
+  "mensaje": "Hola, ¿me explicas qué es un PID?",
+  "esperado": "general"
+ },
+ {
+  "id": "D6",
+  "mensaje": "Hello, thanks!",
+  "esperado": "rapido"
+ },
+ {
+  "id": "D7",
+  "mensaje": "Resume en una frase qué es un PID.",
+  "esperado": "analisis",
+  "think": true
+ },
+ {
+  "id": "D8",
+  "mensaje": "¿Qué ves en esta imagen?",
+  "esperado": "vision",
+  "imagen": "img1_conexiones"
+ },
+ {
+  "id": "D9",
+  "mensaje": "Resume en una frase qué es un PID.",
+  "esperado": "analisis",
+  "modelo": "auto:analisis"
+ },
+ {
+  "id": "D10",
+  "mensaje": "Hola",
+  "esperado": "error_400",
+  "modelo": "auto:inventado"
+ },
+ {
+  "id": "D11",
+  "mensaje": "¿Y cuántos cables tiene?",
+  "esperado": "vision",
+  "imagen_previa": "img1_conexiones"
+ },
+ {
+  "id": "D12",
+  "mensaje": "Buenos días a todos, ¿cómo están?",
+  "esperado": "general"
+ }
+]

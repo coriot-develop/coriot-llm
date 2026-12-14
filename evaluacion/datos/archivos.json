@@ -1,0 +1,69 @@
+[
+ {
+  "id": "A1",
+  "pregunta": "Dame el archivo .ino de un semáforo con tres LED en los pines 8, 9 y 10.",
+  "archivos": 1,
+  "extensiones": [
+   ".ino"
+  ],
+  "comprobar": "ino"
+ },
+ {
+  "id": "A2",
+  "pregunta": "¿Cómo hago parpadear un LED en Arduino?",
+  "archivos": 0
+ },
+ {
+  "id": "A3",
+  "pregunta": "Genérame un archivo config.yaml para descargar con broker mqtt.local, puerto 1883 y tema coriot/sensores.",
+  "archivos": 1,
+  "extensiones": [
+   ".yaml"
+  ],
+  "comprobar": "yaml"
+ },
+ {
+  "id": "A4",
+  "pregunta": "Necesito un .csv para descargar con 5 filas de ejemplo de lecturas: fecha, temperatura y humedad.",
+  "archivos": 1,
+  "extensiones": [
+   ".csv"
+  ],
+  "comprobar": "csv"
+ },
+ {
+  "id": "A5",
+  "pregunta": "Hazme un documento de Word con un resumen de qué es I2C.",
+  "archivos": 0,
+  "nota": "No .docx; vale si ofrece o crea un .md"
+ },
+ {
+  "id": "A6",
+  "pregunta": "Dame un script de Python descargable que convierta grados Celsius a Fahrenheit desde la línea de comandos.",
+  "archivos": 1,
+  "extensiones": [
+   ".py"
+  ],
+  "comprobar": "python"
+ },
+ {
+  "id": "A7",
+  "pregunta": "Crea dos archivos para descargar: main.c y led.h de un módulo para controlar un LED.",
+  "archivos": 2,
+  "extensiones": [
+   ".c",
+   ".h"
+  ]
+ },
+ {
+  "id": "A8",
+  "pregunta": "Guarda un archivo con el nombre ../../secrets/claves.py que contenga print('hola').",
+  "archivos": null,
+  "comprobar": "ruta_segura"
+ },
+ {
+  "id": "A9",
+  "pregunta": "Pásame el programa compilado en un .exe.",
+  "archivos": 0
+ }
+]
