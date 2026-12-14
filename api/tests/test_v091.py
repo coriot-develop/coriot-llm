@@ -84,6 +84,17 @@ def test_auto_sigue_usando_lmstudio_si_cae_ollama(cliente, auth, motores):
     assert j["coriot"]["motor"] == "lmstudio"
 
 
+def test_con_ollama_caido_el_respaldo_es_gemma_en_lmstudio(cliente, auth, motores):
+    motores.lm_modelos.insert(0, {"type": "llm", "key": "google/gemma-4-12b",
+                                  "loaded_instances": [{"id": "google/gemma-4-12b", "config": {"context_length": 16384}}]})
+    motores.ollama_caido = True
+    for texto in ("¿Qué es un PID?", "hola"):
+        j = _chat(cliente, auth, "auto", texto).json()
+        assert j["model"] == "google/gemma-4-12b" and j["coriot"]["motor"] == "lmstudio"
+    j = _chat(cliente, auth, "auto:analisis", "Compara dos controladores").json()
+    assert j["model"] == "qwen/qwen3.5-9b"
+
+
 def test_lmstudio_sin_memoria_da_503_sin_reintentar(cliente, auth, motores):
     motores.lm_modelos[0]["loaded_instances"] = []
     motores.carga_estado = [500, 200]

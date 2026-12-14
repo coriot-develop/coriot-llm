@@ -239,3 +239,6 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 - Diagnóstico: con gemma4:12b en la GPU (~10 GB), LM Studio no puede cargar qwen/qwen3.5-9b (~7,4 GB): cudaMalloc out of memory y llama-server aborta. Con la GPU libre carga en 2,5 s.
 - Corrección de la evaluación: el fallo H2 no fue un problema de "recién reiniciado" sino de falta de VRAM; H3 funcionó porque paró Ollama y liberó la GPU.
 - Decisión: los modelos de LM Studio no se muestran a los usuarios y solo los usa el enrutador cuando Ollama no responde (y entonces la VRAM está libre). Se descarta el reintento de carga.
+
+## 2026-12-14 — El respaldo de texto es gemma en LM Studio
+- Si Ollama cae, rapido y general usan google/gemma-4-12b (mismo modelo que el principal, 94 % en la evaluación) en lugar de qwen/qwen3.5-9b (62 %). qwen de LM Studio queda solo para analisis y como último recurso.

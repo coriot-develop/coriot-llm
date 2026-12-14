@@ -215,3 +215,9 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - Mensajes de sistema: responder en el idioma del usuario y no inventar DOI, URL ni títulos (remitir a Google Scholar, Scopus o IEEE Xplore). Regla de idioma reforzada en el RAG.
 - Paquete de evaluación: el aviso de cola no cuenta como primera palabra; F espera 400 con ~20 000 tokens; nuevo prueba_v091.py.
 - Pruebas automáticas: 169 pasan.
+
+## 2026-12-14 — Respaldo con gemma en LM Studio (API v0.9.1)
+- Descargado en LM Studio google/gemma-4-12b (Gemma 4 12B Instruct, Q4_K_M, 7,56 GB), el mismo modelo que gemma4:12b de Ollama.
+- Enrutador: rapido = gemma4:12b → google/gemma-4-12b; general = gemma4:12b → qwen3.5:9b → google/gemma-4-12b → qwen/qwen3.5-9b; vision = solo gemma4:12b; analisis sin cambios (qwen, necesita razonamiento).
+- En LM Studio, gemma responde texto pero la imagen da error ("terminated"): marcado sin visión.
+- 170 pruebas automáticas pasan.

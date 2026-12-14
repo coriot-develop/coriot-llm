@@ -5,8 +5,8 @@ version: 1
 
 # Cada perfil es una lista de candidatos en orden de preferencia.
 perfiles:
-  rapido:   ["gemma4:12b"]            # provisional: modelo pequeño por medir
-  general:  ["gemma4:12b", "qwen3.5:9b", "qwen/qwen3.5-9b"]
+  rapido:   ["gemma4:12b", "google/gemma-4-12b"]            # provisional: modelo pequeño por medir
+  general:  ["gemma4:12b", "qwen3.5:9b", "google/gemma-4-12b", "qwen/qwen3.5-9b"]   # respaldo con Ollama caído: gemma en LM Studio (v0.9.1)
   vision:   ["gemma4:12b"]                                    # solo gemma: qwen con imágenes va en parte en CPU y rinde peor (evaluación 11-dic-2026)
   analisis: ["qwen3.5:9b", "qwen/qwen3.5-9b"]                 # usa think: true
 
@@ -38,3 +38,13 @@ modelos:
     gen_tok_s: null
     calidad_eval: 45.5        # sin razonamiento; 47.5 con razonamiento (403 s)
     eval_7_preguntas_s: 84.9
+  "google/gemma-4-12b":
+    motor: lmstudio
+    # Mismo modelo que gemma4:12b (Q4_K_M, 7,56 GB). En LM Studio la imagen da error ("terminated"): solo texto.
+    capacidades: {vision: false, tools: true, thinking: false}
+    vram_mib: null
+    ram_gib: null
+    lectura_tok_s: null
+    gen_tok_s: null
+    calidad_eval: null
+    eval_7_preguntas_s: null

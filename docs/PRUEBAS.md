@@ -319,3 +319,7 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 - Responden en inglés: auto, qwen3.5:9b y coriot-documentos (N7 ahora correcta y en inglés).
 - gemma y qwen: 0 DOI, remiten a buscadores. auto con imagen → gemma. gemma expira a los 30 min.
 - LM Studio con gemma en GPU: 503 en 5,1 s. Con la GPU libre: carga y responde en 2,5 s; el vigilante lo descarga a los 80 s.
+
+## 2026-12-14 — Respaldo con Ollama parado (probar_respaldo.py)
+- Directo a LM Studio: carga de google/gemma-4-12b con contexto 16384 en 2,6 s; texto bien en 2,3 s; imagen → 400 "terminated".
+- Con Ollama parado, auto responde con google/gemma-4-12b: pregunta general (primera palabra 2,9 s con la carga, total 4,9 s), saludo (0,2 s) y pregunta en inglés respondida en inglés (0,2 s). Ollama vuelve a ok al terminar.
