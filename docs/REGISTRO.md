@@ -221,3 +221,10 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - Enrutador: rapido = gemma4:12b → google/gemma-4-12b; general = gemma4:12b → qwen3.5:9b → google/gemma-4-12b → qwen/qwen3.5-9b; vision = solo gemma4:12b; analisis sin cambios (qwen, necesita razonamiento).
 - En LM Studio, gemma responde texto pero la imagen da error ("terminated"): marcado sin visión.
 - 170 pruebas automáticas pasan.
+
+## 2026-12-14 — Ollama y la API atienden 3 consultas a la vez
+- Hallazgo: Ollama tenía OLLAMA_NUM_PARALLEL=1 (n_seq_max = 1): aunque la API dejaba pasar 2, se procesaban de una en una.
+- Ollama: /etc/systemd/system/ollama.service.d/paralelo.conf con Environment="OLLAMA_NUM_PARALLEL=3" (fuera del repositorio). gemma4:12b sigue 100 % en GPU (49/49 capas); cada consulta paralela reserva unos 650-770 MiB de caché de contexto.
+- API: MAX_CONCURRENTES en docker-compose.yml (por defecto 2) y MAX_CONCURRENTES=3 en compose/.env. Debe coincidir con OLLAMA_NUM_PARALLEL.
+- Para volver atrás: borrar paralelo.conf (o poner 2) + daemon-reload + restart ollama, y quitar la línea de compose/.env + docker compose up -d api.
+- Nuevo script evaluacion/carga_paralelo.py: repite un escalón del bloque G con las mismas preguntas por usuario.

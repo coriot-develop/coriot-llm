@@ -242,3 +242,6 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 
 ## 2026-12-14 — El respaldo de texto es gemma en LM Studio
 - Si Ollama cae, rapido y general usan google/gemma-4-12b (mismo modelo que el principal, 94 % en la evaluación) en lugar de qwen/qwen3.5-9b (62 %). qwen de LM Studio queda solo para analisis y como último recurso.
+
+## 2026-12-14 — 3 consultas en paralelo (Ollama y API)
+- Se queda en 3: mejora clara frente a 1 y algo frente a 2. No se prueba 4 porque la ganancia ya se reduce y, sin nvidia-smi (desajuste del driver), no se puede medir la VRAM libre.

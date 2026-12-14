@@ -323,3 +323,13 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 ## 2026-12-14 — Respaldo con Ollama parado (probar_respaldo.py)
 - Directo a LM Studio: carga de google/gemma-4-12b con contexto 16384 en 2,6 s; texto bien en 2,3 s; imagen → 400 "terminated".
 - Con Ollama parado, auto responde con google/gemma-4-12b: pregunta general (primera palabra 2,9 s con la carga, total 4,9 s), saludo (0,2 s) y pregunta en inglés respondida en inglés (0,2 s). Ollama vuelve a ok al terminar.
+
+## 2026-12-14 — Paralelismo de Ollama (carga_paralelo.py, mismas preguntas que el bloque G del 11-12)
+| Prueba | Peticiones | Primera palabra mediana / p90 | Más de 15 s | Errores |
+|---|---|---|---|---|
+| 7 usuarios, 1 a la vez (G3 11-12) | 148 | 17,7 / 31,1 s | 88 (59 %) | 0 |
+| 7 usuarios, 2 a la vez | 219 | 5,6 / 11,9 s | 8 (4 %) | 0 |
+| 7 usuarios, 3 a la vez | 219 | 3,2 / 10,0 s | 4 (2 %) | 0 |
+| 12 usuarios, 1 a la vez (G4 11-12) | 166 | 35,7 / 57,1 s | 162 (98 %) | 0 |
+| 12 usuarios, 3 a la vez | 282 | 12,4 / 21,0 s | 98 (35 %) | 0 |
+- Capacidad: de ~13-14 a ~22 consultas por minuto. Con 7 usuarios el sistema ya atiende al ritmo de los usuarios (219 en las dos pruebas). Límite cómodo estimado: 8-10 usuarios activos a la vez.
