@@ -34,14 +34,16 @@ def test_models_con_clave_falsa_da_401(cliente):
     assert r.status_code == 401
 
 
-def test_models_lista_los_dos_motores_sin_embeddings(cliente, auth):
+def test_models_lista_los_dos_motores_sin_embeddings(cliente, auth, monkeypatch):
+    monkeypatch.setattr("app.main.MOSTRAR_LMSTUDIO", True)
     r = cliente.get("/v1/models", headers=auth)
     assert r.status_code == 200
     ids = {m["id"]: m["owned_by"] for m in r.json()["data"] if m["owned_by"] != "coriot"}
     assert ids == {"gemma4:12b": "ollama", "qwen3.5:9b": "ollama", "qwen/qwen3.5-9b": "lmstudio"}
 
 
-def test_models_con_un_motor_caido_lista_el_otro(cliente, auth, motores):
+def test_models_con_un_motor_caido_lista_el_otro(cliente, auth, motores, monkeypatch):
+    monkeypatch.setattr("app.main.MOSTRAR_LMSTUDIO", True)
     motores.ollama_caido = True
     ids = [m["id"] for m in cliente.get("/v1/models", headers=auth).json()["data"] if m["owned_by"] != "coriot"]
     assert ids == ["qwen/qwen3.5-9b"]

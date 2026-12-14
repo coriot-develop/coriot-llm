@@ -24,6 +24,19 @@ LMSTUDIO_URL = os.getenv("LMSTUDIO_URL", "http://127.0.0.1:1234")
 NUM_CTX = int(os.getenv("NUM_CTX", "16384"))
 MAX_CONCURRENTES = int(os.getenv("MAX_CONCURRENTES", "2"))
 TIMEOUT_S = float(os.getenv("TIMEOUT_S", "300"))
+# Límite de entrada (v0.9.1): se estima el tamaño antes de llamar al motor, porque Ollama
+# recorta en silencio lo que no cabe en el contexto. Medido con gemma: ~4,7 caracteres por token en
+# texto en español (61 800 caracteres = 13 210 tokens); se usa 4,5. El código y las tablas usan menos
+# caracteres por token, así que con ellos la estimación se queda corta. Cada imagen cuenta como 1500.
+CARACTERES_POR_TOKEN = float(os.getenv("CARACTERES_POR_TOKEN", "4.5"))
+TOKENS_POR_IMAGEN = int(os.getenv("TOKENS_POR_IMAGEN", "1500"))
+RESERVA_SALIDA = int(os.getenv("RESERVA_SALIDA", "1024"))
+# LM Studio es solo el respaldo del enrutador (v0.9.1): sus modelos no se listan en /v1/models porque
+# no caben en la GPU mientras Ollama tiene modelos cargados. MOSTRAR_LMSTUDIO=1 los vuelve a listar.
+MOSTRAR_LMSTUDIO = os.getenv("MOSTRAR_LMSTUDIO", "0") == "1"
+# Modelo principal que Ollama mantiene en memoria más tiempo (v0.9.1); vacío = lo que diga Ollama.
+MANTENER_MODELO = os.getenv("MANTENER_MODELO", "gemma4:12b")
+MANTENER_TIEMPO = os.getenv("MANTENER_TIEMPO", "30m")
 MATRIZ = cargar_matriz()
 
 # Mensaje de sistema para los modelos de chat (no para coriot-documentos).
@@ -53,9 +66,10 @@ except FileNotFoundError:
 log = logging.getLogger("uvicorn.error")
 limite = asyncio.Semaphore(MAX_CONCURRENTES)
 bloqueo_carga = asyncio.Lock()
-LMSTUDIO_IDLE_S = int(os.getenv("LMSTUDIO_IDLE_S", "300"))
+LMSTUDIO_IDLE_S = int(os.getenv("LMSTUDIO_IDLE_S", "60"))
 ultimo_uso_lmstudio = {}
 en_curso_lmstudio = 0
+en_espera = 0
 
 
 async def vigilante_lmstudio():
@@ -115,7 +129,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.9.0", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.9.1", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 app.include_router(archivos.router)
 
@@ -140,6 +154,9 @@ class ParteImagen(BaseModel):
 
 
 ADJUNTOS = re.compile(r"<attached_files>.*?</attached_files>", re.S)
+# Aviso de cola (v0.9.1): va al inicio de la respuesta y se quita del historial que vuelve.
+MARCA_COLA = "⏳ _"
+AVISO_COLA = re.compile(r"\A⏳ _[^\n]*_\n\n")
 
 
 class Mensaje(BaseModel):
@@ -158,6 +175,8 @@ class Mensaje(BaseModel):
                     raise ValueError("Solo se admiten imágenes adjuntas (data:image/...)")
             self.imagenes = urls
             self.content = ADJUNTOS.sub("", "\n".join(textos)).strip()
+        if self.role == "assistant" and self.content.startswith(MARCA_COLA):
+            self.content = AVISO_COLA.sub("", self.content)
         return self
 
 
@@ -187,6 +206,31 @@ def _con_sistema(mensajes, con_archivos=False):
         primero = mensajes[0].model_copy(update={"content": sistema + "\n\n" + mensajes[0].content})
         return [primero] + list(mensajes[1:])
     return [Mensaje(role="system", content=sistema)] + list(mensajes)
+
+
+def tokens_estimados(mensajes):
+    """Tamaño aproximado de la entrada en tokens (texto + imágenes)."""
+    caracteres = sum(len(m.content) for m in mensajes)
+    imagenes = sum(len(m.imagenes) for m in mensajes)
+    return int(caracteres / CARACTERES_POR_TOKEN) + imagenes * TOKENS_POR_IMAGEN
+
+
+def comprobar_tamano(mensajes, max_tokens=None):
+    """Rechaza con 400 la entrada que no cabe en el contexto, en lugar de dejar que el motor la recorte."""
+    limite_entrada = NUM_CTX - (max_tokens or RESERVA_SALIDA)
+    estimado = tokens_estimados(mensajes)
+    if estimado > limite_entrada:
+        raise HTTPException(
+            400,
+            f"El mensaje es demasiado largo para el modelo: ocupa unos {estimado} tokens y el límite es de "
+            f"unos {limite_entrada}. Divide el texto en partes o, si es una conversación larga, empieza un chat nuevo.",
+        )
+
+
+def _mantener(cuerpo, modelo):
+    if MANTENER_MODELO and modelo == MANTENER_MODELO:
+        cuerpo["keep_alive"] = MANTENER_TIEMPO
+    return cuerpo
 
 
 class PeticionChat(BaseModel):
@@ -267,6 +311,7 @@ async def consultar_ollama(client, p, herramientas=None, llamadas=None):
     }
     if herramientas:
         cuerpo["tools"] = herramientas
+    _mantener(cuerpo, p.model)
     r = await client.post(f"{OLLAMA_URL}/api/chat", json=cuerpo)
     if r.status_code == 404:
         raise HTTPException(404, f"El modelo '{p.model}' no está disponible")
@@ -334,7 +379,8 @@ async def listar_modelos(usuario: str = Depends(usuario_actual)):
     if ollama is None and lmstudio is None:
         raise HTTPException(502, "Ningún motor responde")
     datos = [{"id": n, "object": "model", "owned_by": "ollama"} for n in (ollama or [])]
-    datos += [{"id": m["key"], "object": "model", "owned_by": "lmstudio"} for m in (lmstudio or [])]
+    if MOSTRAR_LMSTUDIO:
+        datos += [{"id": m["key"], "object": "model", "owned_by": "lmstudio"} for m in (lmstudio or [])]
     datos = [{"id": a, "object": "model", "owned_by": "coriot"} for a in ("auto", "auto:rapido", "auto:general", "auto:analisis", rag.MODELO_RAG)] + datos
     return {"object": "list", "data": datos}
 
@@ -382,6 +428,7 @@ async def _abrir_stream(client, motor, p, herramientas=None):
         cuerpo = {"model": p.model, "messages": [_para_ollama(m) for m in p.messages], "stream": True, "think": p.think, "options": opciones}
         if herramientas:
             cuerpo["tools"] = herramientas
+        _mantener(cuerpo, p.model)
     else:
         await asegurar_cargado_lmstudio(client, p.model)
         url = f"{LMSTUDIO_URL}/v1/chat/completions"
@@ -514,11 +561,9 @@ async def _emitir(limpieza, motor, p, perfil, usuario, inicio, fragmentos=None, 
         )
 
 
-@app.post("/v1/chat/completions")
-async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
+def _validar(peticion):
+    """Comprobaciones que no necesitan los motores. Devuelve (es_rag, imagenes_rag, es_auto, perfil_pedido)."""
     es_rag = peticion.model == rag.MODELO_RAG
-    fragmentos = None
-    cola = ""
     imagenes_rag = rag.imagenes_ultima(peticion.messages) if es_rag else []
     if len(imagenes_rag) > rag.MAX_IMAGENES:
         raise HTTPException(400, f"coriot-documentos admite como máximo {rag.MAX_IMAGENES} imágenes por mensaje")
@@ -527,9 +572,72 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
         es_auto, perfil_pedido = (True, perfil_rag) if es_rag else perfil_de_modelo(peticion.model)
     except ValueError as e:
         raise HTTPException(400, str(e))
+    comprobar_tamano(peticion.messages, peticion.max_tokens)
+    return es_rag, imagenes_rag, es_auto, perfil_pedido
+
+
+def _aviso_cola(delante):
+    if delante:
+        return f"{MARCA_COLA}Tu consulta está en cola, con {delante} por delante; empezará en cuanto se libere un turno._\n\n"
+    return f"{MARCA_COLA}Hay mucha demanda en este momento: tu consulta está en cola y empezará en cuanto se libere un turno._\n\n"
+
+
+async def _con_cola(peticion, usuario):
+    """Streaming cuando no hay cupo libre: avisa al usuario de que está en cola y después responde."""
+    global en_espera
+    id_ = f"chatcmpl-{uuid.uuid4().hex}"
+    creado = int(time.time())
+    delante = en_espera
+    en_espera += 1
+    try:
+        yield _fragmento(id_, creado, peticion.model, {"role": "assistant", "content": ""})
+        yield _fragmento(id_, creado, peticion.model, {"content": _aviso_cola(delante)})
+        await limite.acquire()
+    finally:
+        en_espera -= 1
+    log.info("cola usuario=%s espero_detras_de=%s", usuario, delante)
+    try:
+        respuesta = await _atender(peticion, usuario, cupo_tomado=True)
+    except HTTPException as e:
+        yield _sse({"error": {"message": e.detail}})
+        yield "data: [DONE]\n\n"
+        return
+    cuerpo = respuesta.body_iterator
+    try:
+        async for trozo in cuerpo:
+            yield trozo
+    finally:
+        await cuerpo.aclose()
+        if respuesta.background:
+            await respuesta.background()
+
+
+@app.post("/v1/chat/completions")
+async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
+    _validar(peticion)
+    if peticion.stream and limite.locked():
+        return StreamingResponse(
+            _con_cola(peticion, usuario),
+            media_type="text/event-stream; charset=utf-8",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+    return await _atender(peticion, usuario)
+
+
+async def _atender(peticion, usuario, cupo_tomado=False):
+    """Atiende la petición. Con cupo_tomado=True, el cupo de la cola ya lo tomó quien llama."""
+    try:
+        es_rag, imagenes_rag, es_auto, perfil_pedido = _validar(peticion)
+    except HTTPException:
+        if cupo_tomado:
+            limite.release()
+        raise
+    fragmentos = None
+    cola = ""
     perfil = None
     inicio = time.perf_counter()
-    await limite.acquire()
+    if not cupo_tomado:
+        await limite.acquire()
     client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=5))
     entregado = False
     lm_activo = False
@@ -573,6 +681,7 @@ async def chat(peticion: PeticionChat, usuario: str = Depends(usuario_actual)):
             llamadas = []
             if not es_rag:
                 peticion = peticion.model_copy(update={"messages": _con_sistema(peticion.messages, con_archivos)})
+            comprobar_tamano(peticion.messages, peticion.max_tokens)
             if peticion.stream:
                 if motor == "lmstudio":
                     _lm_entra()

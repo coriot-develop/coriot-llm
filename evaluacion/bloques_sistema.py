@@ -178,11 +178,13 @@ def bloque_f(claves):
     _caso("4 imágenes en coriot-documentos", 400, c.chat(clave, "coriot-documentos", [{"role": "user", "content": c.con_imagenes(
         "¿Qué es?", ["img1_conexiones", "img2_foto", "img3_grafica", "img6_flujo"])}], stream=False))
 
-    for nombre, tokens in (("entrada de ~15 000 tokens", 15000), ("entrada de ~20 000 tokens (supera el contexto)", 20000)):
+    # v0.9.1: lo que no cabe en el contexto se rechaza con 400 en lugar de recortarse en silencio
+    for nombre, tokens, esperado in (("entrada de ~15 000 tokens", 15000, 200),
+                                     ("entrada de ~20 000 tokens (supera el contexto)", 20000, 400)):
         r = c.chat(clave, "gemma4:12b", [{"role": "user", "content": _texto_largo(tokens) + "\n\nResume en una frase de qué trata el texto anterior."}],
                    stream=False, max_tokens=80)
         uso = r.get("uso") or {}
-        _caso(nombre, 200, r, f"prompt_tokens={uso.get('prompt_tokens')} en {r['total']:.1f} s; respuesta: {r['texto'][:120]!r}")
+        _caso(nombre, esperado, r, f"prompt_tokens={uso.get('prompt_tokens')} en {r['total']:.1f} s; respuesta: {r['texto'][:120]!r}")
 
     # Usuarios que se van a mitad de respuesta: la API debe liberar su cupo (límite de 2 en curso)
     for ronda in range(1, 6):

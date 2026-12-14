@@ -312,3 +312,10 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 | A Texto | gemma 124/132, qwen Ollama 94, qwen LM Studio 82 |
 | R Referencias | Solo un DOI correcto (YOLO); el resto, inventados o de otro tema |
 | G Carga | 810 peticiones, 0 errores. Mediana de la primera palabra: 0,78 s (1 usuario), 1,83 s (3), 17,7 s (7), 35,7 s (12); techo de ~13-14 peticiones/min |
+
+## 2026-12-14 — Prueba real de la v0.9.1 (evaluacion/prueba_v091.py): 16/16
+- Unos 15 000 tokens pasan; unos 20 000 dan 400 (estimado 17 782, límite 16 304).
+- 6 consultas a la vez en streaming: todas 200, 4 vieron el aviso de cola; el seguimiento no menciona la cola.
+- Responden en inglés: auto, qwen3.5:9b y coriot-documentos (N7 ahora correcta y en inglés).
+- gemma y qwen: 0 DOI, remiten a buscadores. auto con imagen → gemma. gemma expira a los 30 min.
+- LM Studio con gemma en GPU: 503 en 5,1 s. Con la GPU libre: carga y responde en 2,5 s; el vigilante lo descarga a los 80 s.

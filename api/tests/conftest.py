@@ -71,7 +71,8 @@ class Motores:
             if ruta == "/api/v1/models":
                 return httpx.Response(200, json={"models": self.lm_modelos})
             if ruta == "/api/v1/models/load":
-                return httpx.Response(self.carga_estado, json={"status": "loaded"})
+                estado = self.carga_estado.pop(0) if isinstance(self.carga_estado, list) else self.carga_estado
+                return httpx.Response(estado, json={"status": "loaded"})
             if ruta == "/api/v1/models/unload":
                 return httpx.Response(200, json={})
             if ruta == "/v1/chat/completions":

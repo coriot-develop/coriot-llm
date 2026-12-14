@@ -56,7 +56,7 @@ Reglas:
 2. No uses conocimiento propio ni inventes datos, cifras, autores ni referencias que no estén en los fragmentos.
 3. Si los fragmentos no contienen la respuesta, responde exactamente: "{SIN_EVIDENCIA}" Después puedes decir en una frase qué temas sí cubren los fragmentos.
 4. Si los fragmentos responden solo una parte, responde esa parte con sus citas y di claramente qué falta.
-5. Responde en el mismo idioma de la pregunta, aunque los fragmentos estén en otro idioma.
+5. Responde en el mismo idioma de la pregunta: si la pregunta está en inglés, responde en inglés, aunque estas reglas o los fragmentos estén en español.
 6. No escribas una lista de fuentes al final: el sistema la añade automáticamente."""
 
 SQL = """WITH c AS MATERIALIZED (

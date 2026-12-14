@@ -204,3 +204,14 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - La limpieza borró 13 claves `eval_*` y 102 carpetas de archivos; /health ok al terminar.
 - Detectado: `nvidia-smi` falla con "Driver/library version mismatch" (el driver se actualizó y no se reinició el equipo).
 - Corregida la expresión regular de DOI en `evaluacion/bloques_calidad.py` (arrastraba la comilla invertida final).
+
+## 2026-12-14 — API v0.9.1 (mejoras de la evaluación integral)
+- Entrada demasiado larga: la API estima el tamaño (4,5 caracteres por token, 1500 por imagen; reserva max_tokens o 1024) y responde 400 con un mensaje claro en lugar de dejar que Ollama recorte en silencio. Con código o tablas la estimación se queda corta.
+- Aviso de cola: en streaming, si no hay turno libre, el usuario ve "⏳ _Tu consulta está en cola…_" y luego la respuesta; el aviso se quita del historial que vuelve al modelo.
+- gemma4:12b se pide con keep_alive de 30 min (MANTENER_MODELO, MANTENER_TIEMPO).
+- Perfil vision solo con gemma4:12b (qwen con imagen iba en parte en CPU: 13,9 tok/s).
+- Vigilante de LM Studio: descarga a los 60 s sin uso (antes 300).
+- LM Studio solo como respaldo: /v1/models ya no lista sus modelos (MOSTRAR_LMSTUDIO=1 los muestra); sin reintento de carga.
+- Mensajes de sistema: responder en el idioma del usuario y no inventar DOI, URL ni títulos (remitir a Google Scholar, Scopus o IEEE Xplore). Regla de idioma reforzada en el RAG.
+- Paquete de evaluación: el aviso de cola no cuenta como primera palabra; F espera 400 con ~20 000 tokens; nuevo prueba_v091.py.
+- Pruebas automáticas: 169 pasan.

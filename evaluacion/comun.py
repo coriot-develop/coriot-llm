@@ -168,6 +168,10 @@ def chat(clave, modelo, mensajes, stream=True, timeout=900, cortar_tras=None, **
                         texto = (c.get("delta") or {}).get("content") or ""
                         if c.get("finish_reason"):
                             r["fin"] = c["finish_reason"]
+                        if texto.startswith("⏳ _"):
+                            # Aviso de cola de la v0.9.1: no cuenta como respuesta
+                            r["en_cola"] = True
+                            continue
                         if texto:
                             if r["primera"] is None:
                                 r["primera"] = time.perf_counter() - t0
