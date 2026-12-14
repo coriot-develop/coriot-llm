@@ -229,3 +229,8 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 - Descarga sin clave de API, protegida por un código aleatorio en el enlace y servida siempre como texto plano; solo se alcanza por la red del laboratorio y la VPN.
 - Interruptor ARCHIVOS_ACTIVO y dirección ARCHIVOS_URL_BASE en compose/.env, fuera de git; apagado, la API se comporta como la v0.8.2.
 - Punto de restauración antes del cambio: etiqueta git v0.8.2 (también en GitHub) e imagen compose-api:v0.8.2.
+
+## 2026-12-14 — No reiniciar la workstation hasta tener acceso físico
+* Desajuste detectado: el módulo NVIDIA cargado es 595.99.02 (kernel 6.17.0-1033-oem) y las librerías son 595.112.07 (unattended-upgrade del 04-12). `nvidia-smi`/NVML falla, pero CUDA funciona: Ollama sigue al 100 % en GPU, también después de reiniciar el servicio.
+* Unattended-upgrades instaló el kernel 7.0.0-44-generic (HWE; linux-oem-24.04d ahora apunta ahí), con el módulo NVIDIA 595.112.07, que coincide con las librerías. Es la primera entrada de GRUB.
+* Decisión: no reiniciar mientras nadie pueda acceder físicamente. Reiniciar servicios (ollama, lmstudio, docker) sí es seguro. El reinicio automático tras actualizar está desactivado.
