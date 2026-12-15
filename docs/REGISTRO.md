@@ -237,3 +237,9 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 ## 2026-12-15 — API v0.9.3: avisos claros sin el motor principal
 - Con Ollama caído, una consulta con imagen (auto o perfil vision) responde 503 explicando que las imágenes solo las atiende el motor principal y que se puede repetir sin la imagen o esperar; coriot-documentos responde 503 explicando que la búsqueda necesita el motor principal (antes decía, sin ser cierto, "La base de conocimiento no responde"). Cada caso deja una línea en el log de la API. Las imágenes nunca se envían a LM Studio.
 - 182 pruebas automáticas pasan.
+
+## 2026-12-15 — Copia de seguridad manual (provisional)
+- Archivo copia_coriot_20261215_1233.tar (41 MB, permisos 600): en el home de la workstation y en el portátil del responsable (fuera de git y de nubes compartidas).
+- Contiene: coriot_rag.dump (pg_dump -Fc de coriot_rag, 5 tablas con datos, 1 MB), openwebui_data.tgz (volumen compose_openwebui-data sin la carpeta cache: cuentas, chats y configuración; Open WebUI se detuvo unos segundos para copiarlo) y coriot_datos.tgz (data/documentos, secrets/ y compose/.env).
+- No contiene modelos (se descargan de nuevo), código ni docs (están en GitHub).
+- Es una copia única mientras se decide con el jefe la copia rutinaria (fase 9).
