@@ -254,3 +254,6 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 
 ## 2026-12-15 — Sin respaldo de visión en LM Studio (límite conocido)
 - No se envían imágenes a gemma en LM Studio: con imágenes grandes tumba su motor, lo que también dejaría sin respaldo de texto. Con Ollama caído, las consultas con imagen y las de documentos reciben un aviso claro. Se puede retomar reduciendo las imágenes en la API si en el uso real Ollama da problemas.
+
+## 2026-12-15 — Se retira ministral-3:8b
+- No se añade al enrutador ni se deja a los usuarios: frente a gemma4:12b es más lento (47,8 frente a 60 tok/s; respuesta mediana 7,0 frente a 3,9 s), ocupa casi lo mismo (8,6 frente a 9,8 GB de VRAM) y tuvo la peor calidad (42/56 frente a 50/56, 29-oct). Con gemma retenida en memoria y 3 consultas en paralelo no cabe a su lado: cada uso obligaría a cambiar el modelo de la GPU. Borrado de Ollama (ollama rm); se puede volver a descargar para comparaciones.
