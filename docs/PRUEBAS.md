@@ -343,3 +343,7 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 - Experimento directo con gemma (5 pedidos × 3): herramienta de un archivo 6/15 (4 respuestas dicen haber creado archivos que no creó); con una frase extra en el sistema 8/15 (5 falsas); con lista de archivos 15/15 (0 falsas, 0 archivos sin pedirlos).
 - Prueba real v0.9.2 a través de la API (evaluacion/prueba_v092.py, 5 pedidos × 3, uno de cada tres en streaming, con descarga): 15/15 (2, 3 y 2 archivos, un .ino suelto y ninguno cuando no se pide).
 - Nota: el código generado puede traer errores (en la evaluación, «#include <stdint_h>»); hay que revisarlo antes de usarlo.
+
+## 2026-12-15 — Visión de gemma en LM Studio y avisos de la v0.9.3
+- evaluacion/probar_vision_lmstudio.py: google/gemma-4-12b tiene el proyector de visión (mmproj BF16, 175 MB; LM Studio marca vision: true). Responde bien con imagen de 64×64 y con la foto reducida a 645×701 JPEG ("4 luminarias"), pero con la foto original de 1290×1401 PNG (1,6 MB) su motor se cae ("terminated" y luego "fetch failed"). qwen/qwen3.5-9b en LM Studio procesa las tres. Sin reasoning_effort: none, ambos devuelven la respuesta vacía con pocos tokens (la API ya lo envía siempre).
+- Prueba real v0.9.3 con Ollama parado: imagen con auto → 503 con el aviso nuevo; coriot-documentos → 503 con el aviso nuevo; texto con auto → 200 con google/gemma-4-12b. Ollama vuelve a ok.

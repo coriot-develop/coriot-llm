@@ -251,3 +251,6 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 
 ## 2026-12-15 — Herramienta de archivos con lista (crear_archivos)
 - Se elige la lista en una sola llamada (15/15) frente a la herramienta de un archivo con instrucciones reforzadas (8/15). No se conserva la herramienta antigua: el modelo solo puede usar las que la API le ofrece.
+
+## 2026-12-15 — Sin respaldo de visión en LM Studio (límite conocido)
+- No se envían imágenes a gemma en LM Studio: con imágenes grandes tumba su motor, lo que también dejaría sin respaldo de texto. Con Ollama caído, las consultas con imagen y las de documentos reciben un aviso claro. Se puede retomar reduciendo las imágenes en la API si en el uso real Ollama da problemas.

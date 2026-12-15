@@ -35,6 +35,16 @@ RESERVA_SALIDA = int(os.getenv("RESERVA_SALIDA", "1024"))
 # no caben en la GPU mientras Ollama tiene modelos cargados. MOSTRAR_LMSTUDIO=1 los vuelve a listar.
 MOSTRAR_LMSTUDIO = os.getenv("MOSTRAR_LMSTUDIO", "0") == "1"
 # Modelo principal que Ollama mantiene en memoria más tiempo (v0.9.1); vacío = lo que diga Ollama.
+# Avisos cuando el motor principal (Ollama) no está (v0.9.3). El respaldo de LM Studio solo atiende texto:
+# gemma en LM Studio tumba su motor con imágenes grandes (prueba del 15-12-2026).
+SIN_MOTOR_IMAGENES = (
+    "Las consultas con imágenes solo las puede atender el motor principal, que no está disponible en este momento. "
+    "Puedes repetir la pregunta sin la imagen (la responderá el modelo de respaldo) o intentarlo en unos minutos."
+)
+SIN_MOTOR_DOCUMENTOS = (
+    "La búsqueda en los documentos del laboratorio necesita el motor principal, que no está disponible en este momento. "
+    "Inténtalo en unos minutos; las preguntas generales (modelo auto) siguen funcionando con el modelo de respaldo."
+)
 MANTENER_MODELO = os.getenv("MANTENER_MODELO", "gemma4:12b")
 MANTENER_TIEMPO = os.getenv("MANTENER_TIEMPO", "30m")
 MATRIZ = cargar_matriz()
@@ -129,7 +139,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.9.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.9.3", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 app.include_router(archivos.router)
 
@@ -647,11 +657,17 @@ async def _atender(peticion, usuario, cupo_tomado=False):
             ollama, lmstudio = await asyncio.gather(modelos_ollama(client), modelos_lmstudio(client))
             if ollama is None and lmstudio is None:
                 raise HTTPException(502, "Ningún motor responde")
+            if es_rag and ollama is None:
+                log.warning("rag usuario=%s error=ollama_caido", usuario)
+                raise HTTPException(503, SIN_MOTOR_DOCUMENTOS)
             if es_auto:
                 perfil = clasificar(peticion.messages, peticion.think, perfil_pedido)
                 disponibles = {"ollama": ollama, "lmstudio": [m["key"] for m in lmstudio] if lmstudio is not None else None}
                 eleccion = elegir_modelo(MATRIZ, perfil, disponibles)
                 if eleccion is None:
+                    if perfil == "vision":
+                        log.warning("vision usuario=%s error=sin_modelo (ollama %s)", usuario, "caido" if ollama is None else "sin gemma")
+                        raise HTTPException(503, SIN_MOTOR_IMAGENES)
                     raise HTTPException(503, f"Ningún modelo del perfil '{perfil}' está disponible")
                 peticion = peticion.model_copy(update={"model": eleccion[0], "think": peticion.think or perfil == "analisis"})
             if es_rag:

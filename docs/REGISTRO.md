@@ -233,3 +233,7 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - Problema (evaluación A7 y experimento evaluacion/experimento_archivos.py): con la herramienta crear_archivo (un archivo por llamada) gemma creaba uno solo cuando se pedían varios y en el texto decía haber creado los demás.
 - Cambio: la herramienta pasa a ser crear_archivos, con una lista de archivos (nombre y contenido) en una sola llamada; se retira crear_archivo. Si un archivo de la lista falla, los demás se crean y se avisa cuál no. Sin cambios en límites, extensiones, rutas, caducidad ni en qué modelos la reciben. Mensaje de sistema con archivos ajustado.
 - 176 pruebas automáticas pasan.
+
+## 2026-12-15 — API v0.9.3: avisos claros sin el motor principal
+- Con Ollama caído, una consulta con imagen (auto o perfil vision) responde 503 explicando que las imágenes solo las atiende el motor principal y que se puede repetir sin la imagen o esperar; coriot-documentos responde 503 explicando que la búsqueda necesita el motor principal (antes decía, sin ser cierto, "La base de conocimiento no responde"). Cada caso deja una línea en el log de la API. Las imágenes nunca se envían a LM Studio.
+- 182 pruebas automáticas pasan.
