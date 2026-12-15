@@ -333,3 +333,8 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 | 12 usuarios, 1 a la vez (G4 11-12) | 166 | 35,7 / 57,1 s | 162 (98 %) | 0 |
 | 12 usuarios, 3 a la vez | 282 | 12,4 / 21,0 s | 98 (35 %) | 0 |
 - Capacidad: de ~13-14 a ~22 consultas por minuto. Con 7 usuarios el sistema ya atiende al ritmo de los usuarios (219 en las dos pruebas). Límite cómodo estimado: 8-10 usuarios activos a la vez.
+
+## 2026-12-15 — Diagnóstico de los seguimientos S8 y N15.3 y experimento K=10 / K=15
+- evaluacion/diagnostico_seguimientos.py (con las conversaciones reales del 11-12): la reformulación de gemma es correcta y estable (3/3 idénticas, añade el documento). Falla la búsqueda: el fragmento con el dato queda fuera de los 10. N15.3 ("96 bytes", última frase de un resumen de 1800 caracteres): puesto 13 con la reformulada, 11 con la pregunta escrita a mano. S8 ("≈6 kB", artículo en inglés; EnviroSpectra ocupa los primeros puestos): puesto 20 con la reformulada, 21-23 escrita a mano en español o en inglés.
+- evaluacion/experimento_k.py (49 casos con documento esperado, búsqueda igual que la API): K=10 → documento 49/49, página 36/36, mediana 4055 tokens de fragmentos, 0 fragmentos ajenos. K=15 → igual en documento y página, solo gana N15.3; 5990 tokens (+48 %), mediana 1 fragmento ajeno (hasta 10 de 15). S8 no se resuelve con ninguno.
+- Las páginas contiguas citadas en la evaluación (P7, P10, P22) no son de la búsqueda: la página correcta estaba entre los 10 fragmentos; fue gemma quien citó la de al lado.
