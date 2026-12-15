@@ -338,3 +338,8 @@ Conclusión: muy fiable con imágenes que tienen nombres o cifras; con fotos sin
 - evaluacion/diagnostico_seguimientos.py (con las conversaciones reales del 11-12): la reformulación de gemma es correcta y estable (3/3 idénticas, añade el documento). Falla la búsqueda: el fragmento con el dato queda fuera de los 10. N15.3 ("96 bytes", última frase de un resumen de 1800 caracteres): puesto 13 con la reformulada, 11 con la pregunta escrita a mano. S8 ("≈6 kB", artículo en inglés; EnviroSpectra ocupa los primeros puestos): puesto 20 con la reformulada, 21-23 escrita a mano en español o en inglés.
 - evaluacion/experimento_k.py (49 casos con documento esperado, búsqueda igual que la API): K=10 → documento 49/49, página 36/36, mediana 4055 tokens de fragmentos, 0 fragmentos ajenos. K=15 → igual en documento y página, solo gana N15.3; 5990 tokens (+48 %), mediana 1 fragmento ajeno (hasta 10 de 15). S8 no se resuelve con ninguno.
 - Las páginas contiguas citadas en la evaluación (P7, P10, P22) no son de la búsqueda: la página correcta estaba entre los 10 fragmentos; fue gemma quien citó la de al lado.
+
+## 2026-12-15 — Varios archivos por respuesta
+- Experimento directo con gemma (5 pedidos × 3): herramienta de un archivo 6/15 (4 respuestas dicen haber creado archivos que no creó); con una frase extra en el sistema 8/15 (5 falsas); con lista de archivos 15/15 (0 falsas, 0 archivos sin pedirlos).
+- Prueba real v0.9.2 a través de la API (evaluacion/prueba_v092.py, 5 pedidos × 3, uno de cada tres en streaming, con descarga): 15/15 (2, 3 y 2 archivos, un .ino suelto y ninguno cuando no se pide).
+- Nota: el código generado puede traer errores (en la evaluación, «#include <stdint_h>»); hay que revisarlo antes de usarlo.

@@ -51,7 +51,7 @@ try:
 except FileNotFoundError:
     SISTEMA = ""
 
-# Mensaje de sistema cuando el modelo tiene la herramienta crear_archivo (v0.9.0).
+# Mensaje de sistema cuando el modelo tiene la herramienta crear_archivos (v0.9.0; lista desde la v0.9.2).
 # Sin archivo = se usa el mensaje normal.
 RUTA_SISTEMA_ARCHIVOS = os.getenv(
     "SISTEMA_ARCHIVOS_RUTA",
@@ -129,7 +129,7 @@ class JSONUTF8(JSONResponse):
     media_type = "application/json; charset=utf-8"
 
 
-app = FastAPI(title="Coriot_IA API", version="0.9.1", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
+app = FastAPI(title="Coriot_IA API", version="0.9.2", lifespan=ciclo_de_vida, default_response_class=JSONUTF8)
 app.include_router(subidas.router)
 app.include_router(archivos.router)
 
@@ -675,7 +675,7 @@ async def _atender(peticion, usuario, cupo_tomado=False):
                 motor = "lmstudio"
             else:
                 raise HTTPException(404, f"El modelo '{peticion.model}' no está disponible")
-            # La herramienta crear_archivo solo en los modelos de chat evaluados, nunca en coriot-documentos
+            # La herramienta crear_archivos solo en los modelos de chat evaluados, nunca en coriot-documentos
             con_archivos = not es_rag and motor == "ollama" and archivos.disponible(peticion.model)
             herramientas = [archivos.HERRAMIENTA] if con_archivos else None
             llamadas = []

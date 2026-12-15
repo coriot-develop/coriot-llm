@@ -1,4 +1,4 @@
-"""Herramienta crear_archivo: archivos de texto descargables (API v0.9.0)."""
+"""Herramienta crear_archivos: archivos de texto descargables (API v0.9.0; lista de archivos desde la v0.9.2)."""
 import json
 import os
 import re
@@ -20,7 +20,12 @@ def activo(monkeypatch, tmp_path):
 
 
 def _llamada(nombre="contador.ino", contenido="void setup() {}\nvoid loop() {}\n"):
-    return {"function": {"name": "crear_archivo", "arguments": {"nombre": nombre, "contenido": contenido}}}
+    return _varios([(nombre, contenido)])
+
+
+def _varios(archivos_):
+    return {"function": {"name": "crear_archivos",
+                         "arguments": {"archivos": [{"nombre": n, "contenido": c} for n, c in archivos_]}}}
 
 
 def _chat(cliente, auth, modelo="gemma4:12b", stream=False):
@@ -92,7 +97,8 @@ def test_gemma_recibe_herramienta_y_su_sistema(cliente, auth, motores, activo):
     assert _chat(cliente, auth).status_code == 200
     cuerpo = motores.llamada("/api/chat")
     assert cuerpo["tools"] == [archivos.HERRAMIENTA]
-    assert "crear_archivo" in cuerpo["messages"][0]["content"]
+    assert "crear_archivos" in cuerpo["messages"][0]["content"]
+    assert cuerpo["tools"][0]["function"]["name"] == "crear_archivos"
 
 
 def test_auto_que_termina_en_gemma_la_recibe(cliente, auth, motores, activo):
@@ -155,8 +161,8 @@ def test_crea_archivo_en_streaming(cliente, auth, motores, activo):
 
 
 def test_argumentos_como_texto_json(cliente, auth, motores, activo):
-    llamada = {"function": {"name": "crear_archivo",
-                            "arguments": json.dumps({"nombre": "a.csv", "contenido": "x,y\n1,2"})}}
+    llamada = {"function": {"name": "crear_archivos",
+                            "arguments": json.dumps({"archivos": [{"nombre": "a.csv", "contenido": "x,y\n1,2"}]})}}
     motores.tool_calls = [llamada]
     assert "Descargar a.csv" in _chat(cliente, auth).json()["choices"][0]["message"]["content"]
 
@@ -165,6 +171,48 @@ def test_extension_no_permitida_avisa(cliente, auth, motores, activo):
     motores.tool_calls = [_llamada(nombre="informe.docx")]
     contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
     assert "No se pudo crear" in contenido and "Descargar" not in contenido
+
+
+def test_varios_archivos_en_una_llamada(cliente, auth, motores, activo):
+    motores.tool_calls = [_varios([("main.c", "#include \"led.h\""), ("led.h", "void led(void);")])]
+    contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
+    assert "Archivos listos" in contenido and contenido.count("Descargar") == 2
+    enlaces = re.findall(r"\]\((http[^)]+)\)", contenido)
+    assert [cliente.get(e.removeprefix(BASE)).text for e in enlaces] == ["#include \"led.h\"", "void led(void);"]
+
+
+def test_varios_archivos_en_streaming(cliente, auth, motores, activo):
+    motores.tool_calls = [_varios([("a.csv", "x,y"), ("README.md", "# Columnas")])]
+    texto = _texto_stream(_chat(cliente, auth, stream=True))
+    assert "Descargar a.csv" in texto and "Descargar README.md" in texto
+
+
+def test_un_archivo_malo_no_impide_los_demas(cliente, auth, motores, activo):
+    motores.tool_calls = [_varios([("bien.txt", "hola"), ("mal.docx", "x"), ("vacio.md", "  ")])]
+    contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
+    assert contenido.count("Descargar") == 1 and "Descargar bien.txt" in contenido
+    assert "mal.docx" in contenido and "vacio.md" in contenido and "No se pudo crear" in contenido
+
+
+def test_llamada_sin_lista_avisa(cliente, auth, motores, activo):
+    motores.tool_calls = [{"function": {"name": "crear_archivos", "arguments": {"nombre": "a.txt", "contenido": "x"}}},
+                          {"function": {"name": "crear_archivos", "arguments": {"archivos": ["no es un archivo"]}}}]
+    contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
+    assert "Descargar" not in contenido
+    assert "no traía la lista" in contenido and "no era un archivo" in contenido
+
+
+def test_la_herramienta_antigua_ya_no_existe(cliente, auth, motores, activo):
+    motores.tool_calls = [{"function": {"name": "crear_archivo", "arguments": {"nombre": "a.txt", "contenido": "x"}}}]
+    contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
+    assert "Descargar" not in contenido and "desconocida" in contenido
+
+
+def test_maximo_tres_archivos_en_la_lista(cliente, auth, motores, activo):
+    motores.tool_calls = [_varios([(f"a{i}.txt", "x") for i in range(4)])]
+    contenido = _chat(cliente, auth).json()["choices"][0]["message"]["content"]
+    assert contenido.count("Descargar") == 3
+    assert "a3.txt" in contenido and "solo se crean 3" in contenido
 
 
 def test_maximo_tres_archivos(cliente, auth, motores, activo):

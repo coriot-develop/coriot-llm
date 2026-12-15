@@ -248,3 +248,6 @@ Se eligió describir la imagen con gemma y buscar con la descripción (sin model
 
 ## 2026-12-15 — El RAG se queda con K=10
 - K=15 solo arregla 1 de 49 casos a cambio de un 48 % más de texto para gemma (más espera con 3 en paralelo) y más fragmentos de otros documentos. Límite aceptado: un dato que aparece una sola vez dentro de un fragmento que habla de otra cosa puede no encontrarse en un seguimiento; el sistema responde "No encontré evidencia" (no inventa). Si molesta en el uso real, la vía es un reranker, no subir K.
+
+## 2026-12-15 — Herramienta de archivos con lista (crear_archivos)
+- Se elige la lista en una sola llamada (15/15) frente a la herramienta de un archivo con instrucciones reforzadas (8/15). No se conserva la herramienta antigua: el modelo solo puede usar las que la API le ofrece.

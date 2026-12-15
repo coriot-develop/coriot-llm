@@ -228,3 +228,8 @@ Antes de programar se simuló el flujo a mano en Open WebUI (descripción con au
 - API: MAX_CONCURRENTES en docker-compose.yml (por defecto 2) y MAX_CONCURRENTES=3 en compose/.env. Debe coincidir con OLLAMA_NUM_PARALLEL.
 - Para volver atrás: borrar paralelo.conf (o poner 2) + daemon-reload + restart ollama, y quitar la línea de compose/.env + docker compose up -d api.
 - Nuevo script evaluacion/carga_paralelo.py: repite un escalón del bloque G con las mismas preguntas por usuario.
+
+## 2026-12-15 — API v0.9.2: varios archivos en una respuesta (caso A7)
+- Problema (evaluación A7 y experimento evaluacion/experimento_archivos.py): con la herramienta crear_archivo (un archivo por llamada) gemma creaba uno solo cuando se pedían varios y en el texto decía haber creado los demás.
+- Cambio: la herramienta pasa a ser crear_archivos, con una lista de archivos (nombre y contenido) en una sola llamada; se retira crear_archivo. Si un archivo de la lista falla, los demás se crean y se avisa cuál no. Sin cambios en límites, extensiones, rutas, caducidad ni en qué modelos la reciben. Mensaje de sistema con archivos ajustado.
+- 176 pruebas automáticas pasan.

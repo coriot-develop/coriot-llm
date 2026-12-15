@@ -1,4 +1,4 @@
-"""Herramienta crear_archivo (API v0.9.0): archivos de texto descargables creados por el modelo.
+"""Herramienta crear_archivos (API v0.9.0; lista de archivos desde la v0.9.2): archivos de texto descargables creados por el modelo.
 
 El modelo nunca ejecuta nada: solo entrega un nombre y un texto, que se guardan tal cual
 en ARCHIVOS_DIR/<código aleatorio>/<nombre> y se descargan como texto plano durante
@@ -31,23 +31,35 @@ MAX_POR_RESPUESTA = 3
 MODELOS = {"gemma4:12b"}
 EXTENSIONES = {".txt", ".md", ".csv", ".json", ".yaml", ".ino", ".c", ".cpp", ".h", ".py", ".sh", ".sql"}
 
-NOMBRE_HERRAMIENTA = "crear_archivo"
+# v0.9.2: una sola llamada con la LISTA de archivos. Con una llamada por archivo, gemma creaba solo uno
+# cuando se pedían varios (y decía haber creado los demás); con la lista acertó 15/15 (experimento 15-12-2026).
+NOMBRE_HERRAMIENTA = "crear_archivos"
 HERRAMIENTA = {
     "type": "function",
     "function": {
         "name": NOMBRE_HERRAMIENTA,
         "description": (
-            "Guarda un archivo de texto para que el usuario lo descargue. Úsala SOLO si el usuario "
-            "pide explícitamente un archivo para descargar o guardar. Extensiones permitidas: "
-            + ", ".join(sorted(EXTENSIONES)) + "."
+            "Guarda uno o varios archivos de texto para que el usuario los descargue. Úsala SOLO si el usuario "
+            "pide explícitamente archivos para descargar o guardar. Incluye TODOS los archivos pedidos en la "
+            "lista, en una sola llamada. Extensiones permitidas: " + ", ".join(sorted(EXTENSIONES)) + "."
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "nombre": {"type": "string", "description": "Nombre del archivo con su extensión, p. ej. contador.ino"},
-                "contenido": {"type": "string", "description": "Contenido completo del archivo, sin bloques ``` de Markdown"},
+                "archivos": {
+                    "type": "array",
+                    "description": "Un elemento por archivo pedido",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "nombre": {"type": "string", "description": "Nombre con extensión, p. ej. led.h"},
+                            "contenido": {"type": "string", "description": "Contenido completo, sin bloques ``` de Markdown"},
+                        },
+                        "required": ["nombre", "contenido"],
+                    },
+                },
             },
-            "required": ["nombre", "contenido"],
+            "required": ["archivos"],
         },
     },
 }
@@ -121,16 +133,32 @@ def _tamano(n):
     return f"{n} B" if n < 1024 else f"{n / 1024:.1f} KB".replace(".", ",")
 
 
-def procesar(llamadas, usuario):
-    """Ejecuta las llamadas a crear_archivo y devuelve el texto (Markdown) que se añade a la respuesta."""
-    if not llamadas:
-        return ""
-    listos, errores = [], []
-    for i, llamada in enumerate(llamadas):
+def _pedidos(llamadas, errores):
+    """Lista de archivos pedidos en todas las llamadas a crear_archivos (los problemas van a `errores`)."""
+    pedidos = []
+    for llamada in llamadas:
         nombre_herr, args = _argumentos(llamada)
         if nombre_herr != NOMBRE_HERRAMIENTA:
             errores.append(f"se pidió una herramienta desconocida ({nombre_herr})")
             continue
+        lista = args.get("archivos")
+        if not isinstance(lista, list) or not lista:
+            errores.append("la llamada no traía la lista de archivos")
+            continue
+        for a in lista:
+            if isinstance(a, dict):
+                pedidos.append(a)
+            else:
+                errores.append("un elemento de la lista no era un archivo")
+    return pedidos
+
+
+def procesar(llamadas, usuario):
+    """Ejecuta las llamadas a crear_archivos y devuelve el texto (Markdown) que se añade a la respuesta."""
+    if not llamadas:
+        return ""
+    listos, errores = [], []
+    for i, args in enumerate(_pedidos(llamadas, errores)):
         if i >= MAX_POR_RESPUESTA:
             errores.append(f"solo se crean {MAX_POR_RESPUESTA} archivos por respuesta; «{args.get('nombre')}» no se creó")
             continue
@@ -148,7 +176,8 @@ def procesar(llamadas, usuario):
     texto = ""
     if listos:
         horas = f"{CADUCIDAD_H:g}"
-        texto += f"\n\n📄 **Archivo listo** (disponible {horas} horas):\n" + "\n".join(listos)
+        titulo = "Archivo listo" if len(listos) == 1 else "Archivos listos"
+        texto += f"\n\n📄 **{titulo}** (disponible {horas} horas):\n" + "\n".join(listos)
     if errores:
         texto += "\n\n⚠️ No se pudo crear: " + "; ".join(errores) + "."
     return texto
